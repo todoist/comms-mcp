@@ -104,9 +104,9 @@ const MAX_SCAN_CONVERSATIONS = 10_000
 // The most hits the search API returns in one request.
 const SEARCH_PAGE_SIZE = 100
 
-// A title search reads every page of hits. Past this many pages it throws
-// instead of answering from part of them.
-const MAX_SEARCH_PAGES = 10
+// A title search reads every page of hits. Past this many it throws instead of
+// answering from part of them.
+const MAX_SEARCH_HITS = 1_000
 
 const ListCursorSchema = z.object({
     olderThan: z.iso.datetime(),
@@ -167,20 +167,17 @@ async function resolveParticipantNames(
     return lookup
 }
 
-async function searchConversations(
+async function collectSearchHits(
     client: CommsApi,
     workspaceId: number,
-    includeArchived: boolean,
     searchText: string,
-): Promise<ConversationResults> {
+): Promise<Set<string>> {
     const conversationIds = new Set<string>()
+    let hits = 0
     let cursor: string | undefined
-    for (let page = 0; ; page++) {
-        if (page === MAX_SEARCH_PAGES) {
-            throw new Error(
-                `\`searchText\` "${searchText}" matched more than ${MAX_SEARCH_PAGES * SEARCH_PAGE_SIZE} results, too many to return. Use more specific words.`,
-            )
-        }
+    // One request past the cap shows whether the hits go beyond it, and bounds
+    // the loop if the API keeps saying more follow.
+    for (let request = 0; request <= MAX_SEARCH_HITS / SEARCH_PAGE_SIZE; request++) {
         const { items, hasMore, nextCursorMark } = await client.search.search({
             type: 'conversations',
             query: searchText,
@@ -188,17 +185,35 @@ async function searchConversations(
             limit: SEARCH_PAGE_SIZE,
             ...(cursor ? { cursor } : {}),
         })
+        hits += items.length
+        if (hits > MAX_SEARCH_HITS) {
+            break
+        }
         for (const hit of items) {
             if (hit.type === 'conversation' && hit.conversationId) {
                 conversationIds.add(hit.conversationId)
             }
         }
-        // The API sends a cursor with every page that has more after it.
-        if (!hasMore || !nextCursorMark) {
-            break
+        if (!hasMore) {
+            return conversationIds
+        }
+        if (!nextCursorMark) {
+            throw new Error('The search said more results follow but sent no cursor for them.')
         }
         cursor = nextCursorMark
     }
+    throw new Error(
+        `\`searchText\` "${searchText}" matched more than ${MAX_SEARCH_HITS} results, too many to return. Use more specific words.`,
+    )
+}
+
+async function searchConversations(
+    client: CommsApi,
+    workspaceId: number,
+    includeArchived: boolean,
+    searchText: string,
+): Promise<ConversationResults> {
+    const conversationIds = await collectSearchHits(client, workspaceId, searchText)
     const conversations = await limitedAll([...conversationIds], async (id) => {
         try {
             return await client.conversations.getConversation(id)

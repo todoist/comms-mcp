@@ -46,6 +46,19 @@ function createConversationHit(conversationId: string): SearchResult {
     }
 }
 
+// Queues one search response per page; every page but the last says more follow.
+function mockSearchPages(pages: SearchResult[][]) {
+    for (const [index, hits] of pages.entries()) {
+        const more = index < pages.length - 1
+        mockCommsApi.search.search.mockResolvedValueOnce({
+            items: hits,
+            hasMore: more,
+            ...(more ? { nextCursorMark: `page-${index + 2}` } : {}),
+            isPlanRestricted: false,
+        })
+    }
+}
+
 function mockSearchHits(hits: SearchResult[], nextCursorMark?: string) {
     mockCommsApi.search.search.mockResolvedValue({
         items: hits,
@@ -1104,18 +1117,10 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
         })
 
         it('should walk every page of hits and return them all in one result', async () => {
-            mockCommsApi.search.search
-                .mockResolvedValueOnce({
-                    items: [createConversationHit(TEST_IDS.CONVERSATION_1)],
-                    hasMore: true,
-                    nextCursorMark: 'page-2',
-                    isPlanRestricted: false,
-                })
-                .mockResolvedValueOnce({
-                    items: [createConversationHit(TEST_IDS.CONVERSATION_2)],
-                    hasMore: false,
-                    isPlanRestricted: false,
-                })
+            mockSearchPages([
+                [createConversationHit(TEST_IDS.CONVERSATION_1)],
+                [createConversationHit(TEST_IDS.CONVERSATION_2)],
+            ])
             mockCommsApi.conversations.getConversation.mockImplementation(async (id) =>
                 createMockConversation({ id }),
             )
@@ -1144,18 +1149,10 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
         })
 
         it('should keep walking past a page whose hits are all archived', async () => {
-            mockCommsApi.search.search
-                .mockResolvedValueOnce({
-                    items: [createConversationHit(TEST_IDS.CONVERSATION_1)],
-                    hasMore: true,
-                    nextCursorMark: 'page-2',
-                    isPlanRestricted: false,
-                })
-                .mockResolvedValueOnce({
-                    items: [createConversationHit(TEST_IDS.CONVERSATION_2)],
-                    hasMore: false,
-                    isPlanRestricted: false,
-                })
+            mockSearchPages([
+                [createConversationHit(TEST_IDS.CONVERSATION_1)],
+                [createConversationHit(TEST_IDS.CONVERSATION_2)],
+            ])
             mockCommsApi.conversations.getConversation.mockImplementation(async (id) =>
                 createMockConversation({ id, archived: id === TEST_IDS.CONVERSATION_1 }),
             )
@@ -1171,18 +1168,10 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
         })
 
         it('should load a conversation once when hits on different pages share it', async () => {
-            mockCommsApi.search.search
-                .mockResolvedValueOnce({
-                    items: [createConversationHit(TEST_IDS.CONVERSATION_1)],
-                    hasMore: true,
-                    nextCursorMark: 'page-2',
-                    isPlanRestricted: false,
-                })
-                .mockResolvedValueOnce({
-                    items: [createConversationHit(TEST_IDS.CONVERSATION_1)],
-                    hasMore: false,
-                    isPlanRestricted: false,
-                })
+            mockSearchPages([
+                [createConversationHit(TEST_IDS.CONVERSATION_1)],
+                [createConversationHit(TEST_IDS.CONVERSATION_1)],
+            ])
             mockCommsApi.conversations.getConversation.mockResolvedValue(
                 createMockConversation({ id: TEST_IDS.CONVERSATION_1 }),
             )
@@ -1199,12 +1188,17 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
         it('should throw rather than return a partial result when the search matches too much', async () => {
             let page = 0
-            mockCommsApi.search.search.mockImplementation(async () => ({
-                items: [createConversationHit(`conv-${page}`)],
-                hasMore: true,
-                nextCursorMark: `page-${++page}`,
-                isPlanRestricted: false,
-            }))
+            mockCommsApi.search.search.mockImplementation(async () => {
+                const offset = page++ * 100
+                return {
+                    items: Array.from({ length: 100 }, (_, index) =>
+                        createConversationHit(`conv-${offset + index}`),
+                    ),
+                    hasMore: true,
+                    nextCursorMark: `page-${page + 1}`,
+                    isPlanRestricted: false,
+                }
+            })
 
             await expect(
                 listConversations.execute(
@@ -1214,7 +1208,44 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             ).rejects.toThrow(
                 '`searchText` "Outcasts" matched more than 1000 results, too many to return. Use more specific words.',
             )
-            expect(mockCommsApi.search.search).toHaveBeenCalledTimes(10)
+            expect(mockCommsApi.search.search).toHaveBeenCalledTimes(11)
+            expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
+        })
+
+        it('should return every match when the search has exactly as many hits as it reads', async () => {
+            const fullPages = Array.from({ length: 10 }, (_, page) =>
+                Array.from({ length: 100 }, (_, index) =>
+                    createConversationHit(`conv-${page * 100 + index}`),
+                ),
+            )
+            // A full last page still says more may follow; the next one is empty.
+            mockSearchPages([...fullPages, []])
+            mockCommsApi.conversations.getConversation.mockImplementation(async (id) =>
+                createMockConversation({ id }),
+            )
+
+            const result = await listConversations.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'Outcasts' },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.search.search).toHaveBeenCalledTimes(11)
+            expect(extractStructuredContent(result).totalConversations).toBe(1000)
+        })
+
+        it('should throw rather than stop when the search says more follow but sends no cursor', async () => {
+            mockCommsApi.search.search.mockResolvedValueOnce({
+                items: [createConversationHit(TEST_IDS.CONVERSATION_1)],
+                hasMore: true,
+                isPlanRestricted: false,
+            })
+
+            await expect(
+                listConversations.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'Outcasts' },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('The search said more results follow but sent no cursor for them.')
             expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
         })
 
