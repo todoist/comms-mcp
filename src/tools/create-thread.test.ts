@@ -578,7 +578,9 @@ describe(`${CREATE_THREAD} tool`, () => {
             await createThread.execute(everyone, mockCommsApi, request)
 
             expect(request.questions).toEqual([])
-            expect(mockCommsApi.threads.createThread).toHaveBeenCalledTimes(1)
+            expect(mockCommsApi.threads.createThread).toHaveBeenCalledWith(
+                expect.objectContaining({ notifyAudience: 'channel' }),
+            )
         })
 
         // The user answered about the channel as it was when asked. A member leaving before the
