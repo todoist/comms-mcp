@@ -27,7 +27,7 @@ Rules:
 ### Tools
 
 - **fetch-inbox**: archiveFilter all covers both open and done threads; onlyUnread keeps unread items.
-- **list-channels**, **list-conversations** and **get-groups** need a workspace ID. includeArchived adds archived ones.
+- **list-channels** and **list-conversations** take includeArchived to add archived ones. They and **get-groups** need a workspace ID.
 - **list-conversations**: searchText matches whole words in titled group chats' titles only, never direct messages, untitled chats or participant names. Pages can be short, so follow hasMore.
 - **get-groups**: includeMembers adds each member's ID, name and email, to say who is in a group or expand it into recipients; leave it off when you only need IDs, as it makes the response much longer.
 - **create-channel** is private unless public is set; userIds adds members. **update-channel** needs one of name, description or public; description: null clears it.

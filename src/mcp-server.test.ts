@@ -20,11 +20,11 @@ describe('instructions', () => {
 
     // A wrong mention reaches the wrong person, so the syntax comes before the tool guidance and
     // survives any shorter limit.
-    it('give the mention syntax before the tool guidance', () => {
-        expect(instructions.indexOf('comms-mention://')).toBeGreaterThan(-1)
-        expect(instructions.indexOf('comms-mention://')).toBeLessThan(
-            instructions.indexOf('### Tools'),
-        )
+    it('give the mention syntax and its rules before the tool guidance', () => {
+        const lastRule = instructions.indexOf("3. Mentions render; they don't notify.")
+
+        expect(lastRule).toBeGreaterThan(-1)
+        expect(lastRule).toBeLessThan(instructions.indexOf('### Tools'))
     })
 })
 
