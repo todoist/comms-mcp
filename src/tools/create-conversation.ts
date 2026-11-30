@@ -26,7 +26,7 @@ const ArgsSchema = {
 const createConversation = {
     name: ToolNames.CREATE_CONVERSATION,
     description:
-        'Post a message to a direct conversation (reused if one exists), yourself (no recipients), or a new group: two or more recipients always start a new one.',
+        'Post a message to a direct conversation (reused if one exists), yourself (empty recipients), or a new group: two or more recipients always start a new one.',
     parameters: ArgsSchema,
     outputSchema: CreateConversationOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
