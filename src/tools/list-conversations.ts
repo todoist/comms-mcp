@@ -33,12 +33,12 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .describe('Maximum number of conversations per page. Defaults to 20.'),
+        .describe('Conversations per page. Defaults to 20. Not used with participantIds.'),
     cursor: z
         .string()
         .optional()
         .describe(
-            'Cursor for the next page, from the previous call with the same arguments. Not used with participantIds.',
+            'Cursor for the next page, from the previous call. Not used with participantIds.',
         ),
 }
 
@@ -101,9 +101,9 @@ const DEFAULT_LIMIT = 20
 // The most rows the API returns in one request.
 const SCAN_PAGE_SIZE = 500
 
-// A participant search reads every conversation. Past this many pages it throws
+// A participant search reads every conversation. Past this many it throws
 // instead of answering from part of the workspace.
-const MAX_SCAN_PAGES = 20
+const MAX_SCAN_CONVERSATIONS = 10_000
 
 const ListCursorSchema = z.object({
     olderThan: z.iso.datetime(),
@@ -209,6 +209,21 @@ async function searchConversations(
     }
 }
 
+function getConversationRows(
+    client: CommsApi,
+    workspaceId: number,
+    includeArchived: boolean,
+    limit: number,
+    boundary: ListBoundary | undefined,
+): Promise<Conversation[]> {
+    return client.conversations.getConversations({
+        workspaceId,
+        ...archivedFilter(includeArchived),
+        limit,
+        ...boundary,
+    })
+}
+
 async function listConversationsPage(
     client: CommsApi,
     workspaceId: number,
@@ -218,12 +233,13 @@ async function listConversationsPage(
 ): Promise<ConversationPage> {
     // One row past the page says whether another page exists, so a short page
     // is never mistaken for the last one.
-    const rows = await client.conversations.getConversations({
+    const rows = await getConversationRows(
+        client,
         workspaceId,
-        ...archivedFilter(includeArchived),
-        limit: limit + 1,
-        ...boundary,
-    })
+        includeArchived,
+        limit + 1,
+        boundary,
+    )
     const conversations = rows.slice(0, limit)
     const last = conversations.at(-1)
     const hasMore = rows.length > limit
@@ -241,13 +257,21 @@ async function scanConversations(
 ): Promise<Conversation[]> {
     const conversations: Conversation[] = []
     let boundary: ListBoundary | undefined
-    for (let page = 0; page < MAX_SCAN_PAGES; page++) {
-        const rows = await client.conversations.getConversations({
+    for (;;) {
+        const rows = await getConversationRows(
+            client,
             workspaceId,
-            ...archivedFilter(includeArchived),
-            limit: SCAN_PAGE_SIZE,
-            ...boundary,
-        })
+            includeArchived,
+            SCAN_PAGE_SIZE,
+            boundary,
+        )
+        // Every full page adds rows, so this also ends a scan that never sees
+        // a short page.
+        if (conversations.length + rows.length > MAX_SCAN_CONVERSATIONS) {
+            throw new Error(
+                `Workspace ${workspaceId} has more than ${MAX_SCAN_CONVERSATIONS} conversations, too many to search by participant.`,
+            )
+        }
         conversations.push(...rows)
         const last = rows.at(-1)
         if (rows.length < SCAN_PAGE_SIZE || !last) {
@@ -255,9 +279,6 @@ async function scanConversations(
         }
         boundary = boundaryAfter(last)
     }
-    throw new Error(
-        `Workspace ${workspaceId} has more than ${MAX_SCAN_PAGES * SCAN_PAGE_SIZE} conversations, too many to search by participant.`,
-    )
 }
 
 async function findConversationsByParticipants(

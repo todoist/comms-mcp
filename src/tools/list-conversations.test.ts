@@ -733,7 +733,28 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             ).rejects.toThrow(
                 `Workspace ${TEST_IDS.WORKSPACE_1} has more than 10000 conversations, too many to search by participant.`,
             )
-            expect(mockCommsApi.conversations.getConversations).toHaveBeenCalledTimes(20)
+            expect(mockCommsApi.conversations.getConversations).toHaveBeenCalledTimes(21)
+        })
+
+        it('should answer from a workspace with exactly as many conversations as the scan reads', async () => {
+            let page = 0
+            mockCommsApi.conversations.getConversations.mockImplementation(async () => {
+                if (page === 20) {
+                    return []
+                }
+                const offset = page++ * 500
+                return Array.from({ length: 500 }, (_, index) => scanRow(offset + index))
+            })
+
+            const result = await listConversations.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, participantIds: [90000 + 9999] },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.conversations.getConversations).toHaveBeenCalledTimes(21)
+            expect(extractStructuredContent(result).conversations.map((c) => c.id)).toEqual([
+                'conv-scan-9999',
+            ])
         })
 
         it('should suggest includeArchived when no active conversation matches', async () => {
