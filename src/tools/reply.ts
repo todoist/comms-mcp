@@ -30,7 +30,7 @@ const ArgsSchema = {
         .array(z.number())
         .optional()
         .describe(
-            'Optional array of user IDs to notify (thread replies only; ignored for conversation replies, which notify all participants automatically). If omitted with no groups and no notifyAudience, thread replies default to notifying everyone who has interacted with the thread.',
+            'Optional user IDs to notify (thread replies only; conversation replies ignore it and notify all participants). With no groups and no notifyAudience, omitting it notifies everyone who has interacted with the thread, and [] notifies nobody (except with threadAction close).',
         ),
     groups: z
         .array(z.string())
@@ -163,18 +163,37 @@ const reply = {
                 ? (notifyAudience ??
                   (recipients === undefined && !groupsToNotify ? 'thread' : undefined))
                 : undefined
+        // An explicit empty recipients list with no other audience notifies nobody. The direct
+        // mention lists go out empty too: left out, Comms reads them from the content, and a
+        // group mention there notifies the group. Closing always notifies everyone in the
+        // thread, so a close is never silent.
+        const notifiesNobody =
+            targetType === 'thread' &&
+            threadAction !== 'close' &&
+            recipients?.length === 0 &&
+            !groupsToNotify &&
+            !appliedAudience
 
         let replyId: string
         let created: Date
         let replyUrl: string
 
         if (targetType === 'thread') {
-            const notification = {
-                content,
-                recipients,
-                groups: groupsToNotify,
-                notifyAudience: appliedAudience,
-            }
+            const notification = notifiesNobody
+                ? {
+                      content,
+                      recipients: [],
+                      groups: [],
+                      directMentions: [],
+                      directGroupMentions: [],
+                      notifyAudience: undefined,
+                  }
+                : {
+                      content,
+                      recipients,
+                      groups: groupsToNotify,
+                      notifyAudience: appliedAudience,
+                  }
             const comment = await (
                 threadAction
                     ? client.threads[THREAD_ACTION_STEPS[threadAction].method]({
@@ -230,6 +249,7 @@ const reply = {
             ...(threadAction
                 ? [`**Thread state:** ${THREAD_ACTION_STEPS[threadAction].result}`]
                 : []),
+            ...(notifiesNobody ? ['**Notified:** nobody'] : []),
             '',
             '## Content',
             '',
