@@ -53,17 +53,33 @@ const ArgsSchema = {
 }
 
 /**
- * The SDK call behind each thread action, the state the reply reports, and
- * whether the action leaves the thread closed. Keyed by the SDK's
+ * The SDK call behind each thread action, the state the reply reports,
+ * whether the action leaves the thread closed, and whether Comms notifies
+ * everyone in the thread whatever lists the reply sends. Keyed by the SDK's
  * ThreadAction, so an action the SDK adds fails to compile here instead of
  * being posted as a plain comment.
  */
 const THREAD_ACTION_STEPS = {
-    close: { method: 'closeThread', result: 'Closed', leavesThreadClosed: true },
-    reopen: { method: 'reopenThread', result: 'Reopened', leavesThreadClosed: false },
+    close: {
+        method: 'closeThread',
+        result: 'Closed',
+        leavesThreadClosed: true,
+        notifiesEveryoneInThread: true,
+    },
+    reopen: {
+        method: 'reopenThread',
+        result: 'Reopened',
+        leavesThreadClosed: false,
+        notifiesEveryoneInThread: false,
+    },
 } as const satisfies Record<
     ThreadAction,
-    { method: keyof CommsApi['threads']; result: string; leavesThreadClosed: boolean }
+    {
+        method: keyof CommsApi['threads']
+        result: string
+        leavesThreadClosed: boolean
+        notifiesEveryoneInThread: boolean
+    }
 >
 
 /**
@@ -165,11 +181,11 @@ const reply = {
                 : undefined
         // An explicit empty recipients list with no other audience notifies nobody. The direct
         // mention lists go out empty too: left out, Comms reads them from the content, and a
-        // group mention there notifies the group. Closing always notifies everyone in the
-        // thread, so a close is never silent.
+        // group mention there notifies the group. An action that notifies everyone in the
+        // thread, such as closing, is never silent.
         const notifiesNobody =
             targetType === 'thread' &&
-            threadAction !== 'close' &&
+            !(threadAction && THREAD_ACTION_STEPS[threadAction].notifiesEveryoneInThread) &&
             recipients?.length === 0 &&
             !groupsToNotify &&
             !appliedAudience
