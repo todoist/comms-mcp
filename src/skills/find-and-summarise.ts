@@ -13,24 +13,26 @@ description: Find Comms discussions and summarise them, either what happened in 
 ## 1. Pin down the scope
 
 1. **user-info** for the user's timezone, to turn "this week" or "since Monday" into dates.
-2. **get-workspaces** when the user is in several and has not said which.
+2. **get-workspaces** for the workspace ID. **list-channels**, **list-threads** and **search-content** each work on one workspace and need its ID. When the user is in several and has not said which, ask, or for a topic search run each step below once per workspace.
 3. **list-channels** for the ID of a channel the user names.
 
 A recap with no period named covers the last 7 days. A topic search with no period named covers all time.
 
 ## 2. Find the discussions
 
-- What happened in a channel or a workspace, with no topic: **list-threads**, with channelId for one channel or without it for every channel the user can see, and newerThanDate and olderThanDate for the period. It lists threads most recently active first. Follow hasMore with the cursor until the period is covered.
-- Everything about a topic: **search-content** with a keyword, narrowed with channelIds, dateFrom and dateTo. It matches words, not meaning, so try the other words people would use ("launch", "release", "ship date"). A hit can be a thread, a comment in one (threadId tells you which thread) or a message in a conversation (conversationId).
+- What happened in a channel or a workspace, with no topic: **list-threads**, with channelId for one channel or without it for every channel the user can see, newerThanDate at the start of the period, and limit 100. Leave olderThanDate out: it filters on a thread's last activity, so a thread discussed in the period and replied to since would be dropped. Threads come most recently active first: follow hasMore with the cursor until you have them all, and skip any whose only activity is after the period once you read them.
+- Everything about a topic: **search-content** with a keyword, narrowed with channelIds, dateFrom and dateTo. It matches words, not meaning, so try the other words people would use ("launch", "release", "ship date"), and follow hasMore with the cursor. A hit can be a thread, a comment in one (threadId tells you which thread) or a message in a conversation (conversationId).
 - Decisions people pinned: **load-thread** with pinnedOnly true returns only a thread's pinned comments.
 
 Direct messages and group chats are not channel threads, so **list-threads** leaves them out. **search-content** finds them by keyword, and **load-conversation** reads one.
 
 ## 3. Read them
 
-Read each thread with **load-thread**, passing newerThanDate at the start of the period so a long thread returns what happened in it. The thread's opening post always comes back too, for context.
+Read each thread with **load-thread**, passing newerThanDate at the start of the period and olderThanDate at the day after it ends, so a long thread returns only the comments in the period. The thread's opening post always comes back too, for context. The reads do not depend on each other, so make them together rather than one at a time.
 
-When there are more threads than you can read, start with those that answer the question, or have the most comments in the period, and say which you left unread.
+Pass limit 100. It returns the most recent comments first, so when 100 come back the earliest ones in the period may be missing: say that the summary of that thread covers only its later part.
+
+When there are more threads than you can read, start with those that answer the question, judged by title and latest snippet, then those with the most comments, and say which you left unread.
 
 ## 4. Summarise
 
