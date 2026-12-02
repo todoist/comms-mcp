@@ -483,15 +483,14 @@ describe(`${LOAD_THREAD} tool`, () => {
             expect(mockCommsApi.users.getSessionUser).not.toHaveBeenCalled()
         })
 
-        it('skips reaction entries that hold no user IDs', async () => {
+        it('leaves out an emoji nobody is left on', async () => {
             mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
             mockCommsApi.comments.getComments.mockResolvedValue([
                 createMockComment({
                     reactions: {
                         '👍': [TEST_IDS.USER_1],
                         '🎉': [],
-                        '🤔': 'not a list',
-                        '👀': [TEST_IDS.USER_2, 'not an id'],
+                        '👀': [TEST_IDS.USER_2],
                     },
                 }),
             ])

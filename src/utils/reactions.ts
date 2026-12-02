@@ -7,26 +7,14 @@ import type { OutputReaction } from './output-schemas.js'
 export type Reaction = { emoji: string; userIds: number[] }
 
 /**
- * Coerce a raw `reactions` value from the Comms API, `{ emoji: [userId, ...] }`,
- * into a list in the API's order, which is the order each emoji was first used.
- * The SDK types thread and comment reactions with `unknown` values, so anything
- * that is not a user ID is dropped, and so is an emoji nobody is left on.
+ * Turns the API's `{ emoji: [userId, ...] }` map into a list in the API's order,
+ * which is the order each emoji was first used, leaving out an emoji nobody is
+ * left on.
  */
-export function normalizeReactions(value: unknown): Reaction[] {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        return []
-    }
-    const reactions: Reaction[] = []
-    for (const [emoji, ids] of Object.entries(value)) {
-        if (!Array.isArray(ids)) {
-            continue
-        }
-        const userIds = ids.filter((id): id is number => typeof id === 'number')
-        if (userIds.length > 0) {
-            reactions.push({ emoji, userIds })
-        }
-    }
-    return reactions
+export function normalizeReactions(value: Record<string, number[]> | null | undefined): Reaction[] {
+    return Object.entries(value ?? {})
+        .filter(([, userIds]) => userIds.length > 0)
+        .map(([emoji, userIds]) => ({ emoji, userIds }))
 }
 
 /** Adds every user who reacted to `into`, so their names are looked up with the rest. */
