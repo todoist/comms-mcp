@@ -34,7 +34,7 @@ When a name matches more than one person or nobody, ask. Never guess an ID: the 
 
 Content is markdown. Mentions and references are links, and anything else renders as plain text:
 
-- Person: \`[Afzal](comms-mention://29367677)\`
+- Person: \`[Alice](comms-mention://12345)\`
 - Group: \`[Design](comms-group-mention://<groupId>)\`
 - Channel: \`[#general](comms-channel://<channelId>)\`
 - Thread: \`[Q3 planning](comms-thread://<threadId>)\`
