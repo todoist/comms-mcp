@@ -10,6 +10,7 @@ import {
     type OutputReaction,
 } from '../utils/output-schemas.js'
 import {
+    addReactorIds,
     fetchSessionUserId,
     formatReactionsLine,
     normalizeReactions,
@@ -111,9 +112,7 @@ const loadConversation = {
         const userIds = new Set(conversation.userIds)
         for (const message of messages) {
             if (message.pinnedBy) userIds.add(message.pinnedBy)
-            for (const reaction of reactionsByMessage.get(message.id) ?? []) {
-                for (const id of reaction.userIds) userIds.add(id)
-            }
+            addReactorIds(reactionsByMessage.get(message.id) ?? [], userIds)
         }
         const hasReactions = [...reactionsByMessage.values()].some((r) => r.length > 0)
         // A participant that cannot be resolved is dropped rather than failing the

@@ -10,10 +10,10 @@ import {
     type OutputReaction,
 } from '../utils/output-schemas.js'
 import {
+    addReactorIds,
     fetchSessionUserId,
     formatReactionsLine,
     normalizeReactions,
-    type Reaction,
     toOutputReactions,
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -116,16 +116,11 @@ const loadThread = {
 
         // Collect all unique user IDs
         const userIds = new Set<number>([thread.creator])
-        function addReactors(reactions: readonly Reaction[]) {
-            for (const reaction of reactions) {
-                for (const id of reaction.userIds) userIds.add(id)
-            }
-        }
-        addReactors(threadReactions)
+        addReactorIds(threadReactions, userIds)
         for (const comment of comments) {
             userIds.add(comment.creator)
             if (comment.pinnedBy) userIds.add(comment.pinnedBy)
-            addReactors(reactionsByComment.get(comment.id) ?? [])
+            addReactorIds(reactionsByComment.get(comment.id) ?? [], userIds)
         }
         if (includeParticipants && thread.participants) {
             for (const participantId of thread.participants) {

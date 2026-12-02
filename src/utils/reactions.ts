@@ -29,6 +29,15 @@ export function normalizeReactions(value: unknown): Reaction[] {
     return reactions
 }
 
+/** Adds every user who reacted to `into`, so their names are looked up with the rest. */
+export function addReactorIds(reactions: readonly Reaction[], into: Set<number>): void {
+    for (const reaction of reactions) {
+        for (const id of reaction.userIds) {
+            into.add(id)
+        }
+    }
+}
+
 /**
  * Reads the session user's ID, which is needed only to say which reactions are
  * the user's own. A failure is logged and resolves to `undefined`, so the load
