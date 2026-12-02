@@ -12,7 +12,7 @@ description: Post to Comms in the right place and notify exactly the right peopl
 
 ## 1. Choose where it goes
 
-- An existing discussion: reply in that thread. Find it with **search-content**, filtered by channelIds or dates, or in **fetch-inbox**, then post with **reply**, targetType "thread".
+- An existing discussion: reply in that thread. Find it with **search-content**, which needs a keyword and can be narrowed with channelIds or dates, or in **fetch-inbox**, then post with **reply**, targetType "thread".
 - A new topic for a channel: a new thread with **create-thread**, in a channel found with **list-channels**.
 - One person: a direct message with **create-conversation**, their user ID as the only recipient. It reuses the direct conversation you already have with them.
 - A few people outside a channel: a group chat. **create-conversation** with two or more recipients always starts a new group, so first look for one with exactly those people using **list-conversations** with participantIds, and reply in it with **reply**, targetType "conversation".
@@ -48,7 +48,7 @@ A new thread needs a title that says what it is about, such as "Q3 launch moves 
 Mentions render but notify no one. Who hears about a post depends on where it goes:
 
 - New thread: with no recipients, groups or notifyAudience, the channel's defaults apply, which is everyone in the channel. To reach fewer people, pass recipients (user IDs) and groups (group IDs), including everyone you mentioned. People in the workspace who have not joined the channel are notified only when listed in recipients.
-- Thread reply: with none of those, everyone who has taken part is notified. recipients on its own narrows that to those people, and an empty list notifies nobody. notifyAudience "channel" or "thread" adds that audience on top.
+- Thread reply: with none of those, everyone who has taken part is notified. recipients on its own narrows that to those people, and an empty list notifies nobody, except when the reply closes the thread with threadAction "close", which notifies everyone in it. notifyAudience "channel" or "thread" adds that audience on top.
 - Conversation, new or a reply: every participant is notified, and nothing narrows it. A mention of someone outside the conversation notifies nobody, so post somewhere they are part of.
 
 **create-thread** leaves the new thread out of the user's own inbox. Pass displayInInbox true when they want to follow the replies there.

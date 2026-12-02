@@ -14,8 +14,10 @@ description: Catch the user up on Comms by gathering unread threads, direct mess
 
 1. **user-info** for the user's ID, to tell their own comments apart from everyone else's, and their timezone, to work out dates.
 2. **get-workspaces** for the workspaces they belong to. Cover every one unless the user names one: each tool below works on one workspace.
-3. **fetch-inbox** with onlyUnread true for each workspace. It returns the unread threads, with their channels, and the unread conversations (direct messages and group chats), with who is in them. It has no cursor and returns at most 100 items: if a call comes back full, work through the inbox in date ranges with sinceDate and untilDate.
+3. **fetch-inbox** with onlyUnread true for each workspace. It returns the unread threads, with their channels, and the unread conversations (direct messages and group chats), with who is in them. Pass limit 100: the default is 50, and there is no cursor or sign that more are waiting. If a call comes back with 100, work through the inbox in date ranges with sinceDate and untilDate.
 4. **get-mentions** for each workspace, with dateFrom at the start of the period the user asked about, or 7 days ago when they did not say. A mention is the likeliest sign that someone is waiting on the user.
+
+Once you have the workspace IDs, the fetch-inbox and get-mentions calls do not depend on each other: make them together rather than one at a time.
 
 ## 2. Read what is new
 
@@ -40,7 +42,7 @@ Then propose what to do with each item, and ask before doing any of it. A reply 
 ## 4. Act on what the user agrees
 
 - Reply with **reply**: targetType "thread" or "conversation", and the thread or conversation ID as targetId. Show the draft first unless the user gave you the words. A thread reply notifies everyone who has taken part; pass recipients with only the people it is for when the rest need not hear it.
-- Archive what is dealt with using **mark-done**, which also marks it read: ids with type "thread", and a second call with type "conversation" for conversations. To clear every thread in a noisy channel, pass its channelId with type "thread" instead of ids.
+- Archive what is dealt with using **mark-done**, which also marks it read: ids with type "thread", and a second call with type "conversation" for conversations. To clear every thread in a noisy channel, pass its channelId and workspaceId with type "thread" instead of ids.
 - Clear unread markers but keep items in the inbox using **mark-read**, for anything the user wants to come back to. It takes threadIds and conversationIds together, for one workspace.
 
 Never close a thread to tidy the inbox. A reply with threadAction "close" closes the thread for everyone in it, while mark-done only archives it in the user's own inbox.
