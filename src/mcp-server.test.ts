@@ -100,9 +100,10 @@ describe('confirmations over MCP', () => {
     it.each(['cancel', 'cannot ask'] as const)(
         'should delete without asking when the client answers %s',
         async (answer) => {
-            vi.spyOn(ThreadsClient.prototype, 'getThread').mockResolvedValue(
-                createMockThread({ title: 'Q3 planning' }),
-            )
+            // Only the question names the thread, so nothing should look it up.
+            const getThread = vi
+                .spyOn(ThreadsClient.prototype, 'getThread')
+                .mockResolvedValue(createMockThread({ title: 'Q3 planning' }))
             const deleteThread = vi
                 .spyOn(ThreadsClient.prototype, 'deleteThread')
                 .mockResolvedValue(undefined as never)
@@ -113,6 +114,7 @@ describe('confirmations over MCP', () => {
             })
 
             expect(questions).toEqual([])
+            expect(getThread).not.toHaveBeenCalled()
             expect(deleteThread).toHaveBeenCalledWith(TEST_IDS.THREAD_1)
             expect(result.structuredContent).toEqual({
                 type: 'delete_thread_result',
@@ -124,7 +126,8 @@ describe('confirmations over MCP', () => {
     )
 
     it('should notify everyone in a large channel without asking when the client cancels every question', async () => {
-        vi.spyOn(ChannelsClient.prototype, 'getChannel').mockResolvedValue(
+        // The channel is only looked up to decide whether to ask, so nothing should look it up.
+        const getChannel = vi.spyOn(ChannelsClient.prototype, 'getChannel').mockResolvedValue(
             createMockChannel({
                 name: 'Design',
                 userIds: Array.from({ length: 11 }, (_, index) => index + 1),
@@ -142,6 +145,7 @@ describe('confirmations over MCP', () => {
         })
 
         expect(questions).toEqual([])
+        expect(getChannel).not.toHaveBeenCalled()
         expect(createThread).toHaveBeenCalledWith({
             channelId: TEST_IDS.CHANNEL_1,
             title: 'Q3 kickoff',
