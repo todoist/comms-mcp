@@ -310,27 +310,32 @@ describe(`${LIST_THREADS} tool`, () => {
             expect(pages).toBe(3)
         })
 
-        it('asks again from the second the last page ended on', async () => {
+        it('asks again from the second the last page ended on, keeping the filters', async () => {
             serveThreads([
                 threadAt('a', '2026-11-25T10:00:05Z'),
                 threadAt('b', '2026-11-25T10:00:04Z'),
                 threadAt('c', '2026-11-25T10:00:04Z'),
                 threadAt('d', '2026-11-25T10:00:01Z'),
             ])
-            const first = await listThreads.execute(
-                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2 },
-                mockCommsApi,
-            )
+            const args = {
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                channelId: TEST_IDS.CHANNEL_1,
+                newerThanDate: '2026-11-23',
+                olderThanDate: '2026-11-30',
+                limit: 2,
+            }
+            const first = await listThreads.execute(args, mockCommsApi)
             const { cursor } = extractStructuredContent(first) as { cursor: string }
 
-            await listThreads.execute(
-                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor },
-                mockCommsApi,
-            )
+            await listThreads.execute({ ...args, cursor }, mockCommsApi)
 
-            // The one thread already returned at 10:00:04 is asked for again, then dropped.
+            // The channel and the period carry over, the cursor's second replaces
+            // olderThanDate, and the one thread already returned at 10:00:04 is
+            // asked for again, then dropped.
             expect(mockCommsApi.threads.getThreads).toHaveBeenLastCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
+                channelId: TEST_IDS.CHANNEL_1,
+                newerThan: new Date('2026-11-23'),
                 olderThan: new Date('2026-11-25T10:00:04Z'),
                 limit: 4,
             })
