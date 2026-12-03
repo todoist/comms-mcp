@@ -69,7 +69,7 @@ function matches(channel: Channel, needle: string): boolean {
 const listChannels = {
     name: ToolNames.LIST_CHANNELS,
     description:
-        'List channels in a workspace, paged with limit and cursor: follow hasMore. Use searchText to find a channel by name. By default returns only active channels; set includeArchived to true to also include archived channels. Returns channel IDs, names, descriptions, visibility (public/private), archived when they are, creator IDs, URLs, and colors.',
+        'List channels in a workspace, paged with limit and cursor: follow hasMore. Use searchText to find a channel by name. By default returns only active channels; set includeArchived to true to also include archived channels. Returns channel IDs, names, descriptions, visibility (public/private), archived when they are, creator IDs, URLs, colors, and icons.',
     parameters: ArgsSchema,
     outputSchema: ListChannelsOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
