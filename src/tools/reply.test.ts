@@ -758,7 +758,11 @@ describe(`${REPLY} tool`, () => {
 
             expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
             expect(extractStructuredContent(result).markedAsRead).toBe(false)
-            expect(extractTextContent(result)).toContain('**Marked as read:** no')
+            expect(extractTextContent(result)).toContain(
+                '**Marked as read:** no (Comms returned the comment without its position in the thread).',
+            )
+            // No mark-read call was made, so none is logged as failing.
+            expect(consoleError).not.toHaveBeenCalled()
             consoleError.mockRestore()
         })
     })

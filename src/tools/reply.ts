@@ -13,7 +13,7 @@ import { logOperationFailures } from '../utils/degrade.js'
 import { confirmNotifyingEveryone } from '../utils/notify-everyone.js'
 import { type ReplyOutput, ReplyOutputSchema } from '../utils/output-schemas.js'
 import { quote } from '../utils/quote.js'
-import { ReplyTargetTypeSchema } from '../utils/target-types.js'
+import { type ReplyTargetType, ReplyTargetTypeSchema } from '../utils/target-types.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -151,7 +151,7 @@ async function explainRefusedReply(
  * post and invite a second one.
  */
 async function markReadThroughReply(
-    targetType: 'thread' | 'conversation',
+    targetType: ReplyTargetType,
     targetId: string,
     markRead: () => Promise<unknown>,
 ): Promise<string | undefined> {
@@ -237,7 +237,8 @@ const reply = {
         let replyId: string
         let created: Date
         let replyUrl: string
-        let markRead: () => Promise<unknown>
+        // Undefined when Comms gave no position to mark the reply read through.
+        let markRead: (() => Promise<unknown>) | undefined
 
         if (targetType === 'thread') {
             const notification = notifiesNobody
@@ -267,14 +268,10 @@ const reply = {
             })
             replyId = comment.id
             const { objIndex } = comment
-            markRead = () =>
+            markRead =
                 typeof objIndex === 'number'
-                    ? client.threads.markRead({ id: targetId, objIndex })
-                    : Promise.reject(
-                          new Error(
-                              'Comms returned the comment without its position in the thread',
-                          ),
-                      )
+                    ? () => client.threads.markRead({ id: targetId, objIndex })
+                    : undefined
             replyUrl =
                 comment.url ??
                 getFullCommsURL({
@@ -311,9 +308,11 @@ const reply = {
                 : new Date()
         }
 
-        const markReadError = markAsRead
-            ? await markReadThroughReply(targetType, targetId, markRead)
-            : undefined
+        const markReadError = !markAsRead
+            ? undefined
+            : markRead
+              ? await markReadThroughReply(targetType, targetId, markRead)
+              : 'Comms returned the comment without its position in the thread'
         const markedAsRead = markAsRead && markReadError === undefined
 
         const lines: string[] = [
