@@ -1,3 +1,9 @@
+## [13.1.2](https://github.com/todoist/comms-mcp/compare/v13.1.1...v13.1.2) (2026-12-04)
+
+### Bug Fixes
+
+* **reply:** mark the target read through the reply ([#133](https://github.com/todoist/comms-mcp/issues/133)) ([d658f3e](https://github.com/todoist/comms-mcp/commit/d658f3e742b57a420ce8ba6164d6bb49d32c74bf))
+
 ## [13.1.1](https://github.com/todoist/comms-mcp/compare/v13.1.0...v13.1.1) (2026-12-02)
 
 ### Bug Fixes
