@@ -322,10 +322,14 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 }),
             ])
 
-            // A reactor who has since left the conversation is looked up too.
+            // A reactor who has since left the conversation is looked up too, on its own.
             expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
-                userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
+                userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
+            })
+            expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledWith({
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                userIds: [TEST_IDS.USER_3],
             })
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
                 {
@@ -345,7 +349,7 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 },
             ])
             expect(extractTextContent(result)).toContain(
-                '**Reactions:** 1️⃣ 2 (Test User 1 (you), Test User 2); 2️⃣ 1 (Former Member)',
+                `**Reactions:** 1️⃣ 2 (Test User 1 (${TEST_IDS.USER_1}, you), Test User 2 (${TEST_IDS.USER_2})); 2️⃣ 1 (Former Member (${TEST_IDS.USER_3}))`,
             )
         })
 
@@ -375,7 +379,49 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
                 { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_3 }], reactedByMe: false },
             ])
-            expect(extractTextContent(result)).toContain('**Reactions:** 👍 1 (Unknown user)')
+            expect(extractTextContent(result)).toContain(
+                `**Reactions:** 👍 1 (Unknown user (${TEST_IDS.USER_3}))`,
+            )
+        })
+
+        it("keeps the participants' names when looking up the other reactors fails", async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds(
+                    [
+                        makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                        makeUser(TEST_IDS.USER_2, 'Test User 2'),
+                    ],
+                    { failFor: [TEST_IDS.USER_3] },
+                ),
+            )
+            mockCommsApi.users.getSessionUser.mockResolvedValue(
+                createMockUser({ id: TEST_IDS.USER_1 }),
+            )
+
+            const result = await loadWithMessages([
+                createMockConversationMessage({
+                    creator: TEST_IDS.USER_2,
+                    reactions: { '👍': [TEST_IDS.USER_1, TEST_IDS.USER_3] },
+                }),
+            ])
+
+            const text = extractTextContent(result)
+            expect(text).toContain('**Creator:** Test User 2')
+            expect(text).toContain(
+                `**Reactions:** 👍 2 (Test User 1 (${TEST_IDS.USER_1}, you), Unknown user (${TEST_IDS.USER_3}))`,
+            )
+            expect(result.structuredContent.messages[0]?.creatorName).toBe('Test User 2')
+            expect(consoleError).toHaveBeenCalledWith(
+                `${LOAD_CONVERSATION}: failed to resolve reactor`,
+                {
+                    failed: 1,
+                    of: 1,
+                    sample: [TEST_IDS.USER_3],
+                    error: { name: 'Error', message: 'Service unavailable' },
+                },
+            )
+            consoleError.mockRestore()
         })
 
         it('still lists reactions when the session user cannot be read', async () => {
@@ -392,7 +438,9 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
                 { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }] },
             ])
-            expect(extractTextContent(result)).toContain('**Reactions:** 👍 1 (Test User 1)\n')
+            expect(extractTextContent(result)).toContain(
+                `**Reactions:** 👍 1 (Test User 1 (${TEST_IDS.USER_1}))\n`,
+            )
             expect(consoleError).toHaveBeenCalledWith(
                 `${LOAD_CONVERSATION}: failed to resolve session user`,
                 { error: { name: 'Error', message: 'Service unavailable' } },

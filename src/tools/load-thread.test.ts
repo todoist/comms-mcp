@@ -434,10 +434,14 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            // Reactors who neither posted nor follow the thread are looked up too.
+            // Reactors who neither posted nor follow the thread are looked up too, on their own.
             expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
-                userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
+                userIds: [TEST_IDS.USER_1],
+            })
+            expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledWith({
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                userIds: [TEST_IDS.USER_2, TEST_IDS.USER_3],
             })
             const { structuredContent } = result
             expect(structuredContent.thread.reactions).toEqual([
@@ -481,6 +485,55 @@ describe(`${LOAD_THREAD} tool`, () => {
             expect(result.structuredContent.comments[0]?.reactions).toEqual([])
             expect(extractTextContent(result)).not.toContain('**Reactions:**')
             expect(mockCommsApi.users.getSessionUser).not.toHaveBeenCalled()
+        })
+
+        it("keeps the posters' and participants' names when looking up the other reactors fails", async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+            mockCommsApi.threads.getThread.mockResolvedValue(
+                createMockThread({
+                    participants: [TEST_IDS.USER_1, TEST_IDS.USER_2],
+                    reactions: { '👍': [TEST_IDS.USER_3] },
+                }),
+            )
+            mockCommsApi.comments.getComments.mockResolvedValue([
+                createMockComment({ creator: TEST_IDS.USER_2 }),
+            ])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds(
+                    [
+                        makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                        makeUser(TEST_IDS.USER_2, 'Test User 2'),
+                    ],
+                    { failFor: [TEST_IDS.USER_3] },
+                ),
+            )
+            mockCommsApi.users.getSessionUser.mockResolvedValue(
+                createMockUser({ id: TEST_IDS.USER_1 }),
+            )
+
+            const result = await loadThread.execute(
+                { threadId: TEST_IDS.THREAD_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            const { structuredContent } = result
+            expect(structuredContent.thread.creatorName).toBe('Test User 1')
+            expect(structuredContent.comments[0]?.creatorName).toBe('Test User 2')
+            expect(structuredContent.thread.participantNames).toEqual([
+                'Test User 1',
+                'Test User 2',
+            ])
+            expect(structuredContent.thread.reactions).toEqual([
+                { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_3 }], reactedByMe: false },
+            ])
+            expect(consoleError).toHaveBeenCalledWith(`${LOAD_THREAD}: failed to resolve reactor`, {
+                failed: 1,
+                of: 1,
+                sample: [TEST_IDS.USER_3],
+                error: { name: 'Error', message: 'Service unavailable' },
+            })
+            consoleError.mockRestore()
         })
 
         it('leaves out an emoji nobody is left on', async () => {

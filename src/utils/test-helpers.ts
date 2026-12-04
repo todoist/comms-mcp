@@ -255,10 +255,19 @@ export const TODAY = '2025-01-01' as const
 /**
  * A `getUsersByIds` mock implementation answering from `users`, with `null` for
  * any other requested id — what the API returns for a user the workspace has no
- * record of.
+ * record of. A request that asks for any of `options.failFor` rejects as a whole,
+ * as the SDK's batched lookup does when one of its requests fails.
  */
-export function usersByIds<T extends { id: number }>(users: readonly T[]) {
+export function usersByIds<T extends { id: number }>(
+    users: readonly T[],
+    options: { failFor?: readonly number[] } = {},
+) {
     const byId = new Map(users.map((user) => [user.id, user]))
-    return (async ({ userIds }: { userIds: number[] }) =>
-        Object.fromEntries(userIds.map((id) => [id, byId.get(id) ?? null]))) as never
+    const failFor = new Set(options.failFor)
+    return (async ({ userIds }: { userIds: number[] }) => {
+        if (userIds.some((id) => failFor.has(id))) {
+            throw new Error('Service unavailable')
+        }
+        return Object.fromEntries(userIds.map((id) => [id, byId.get(id) ?? null]))
+    }) as never
 }
