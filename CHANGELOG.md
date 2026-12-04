@@ -1,3 +1,16 @@
+## [14.0.0](https://github.com/todoist/comms-mcp/compare/v13.1.3...v14.0.0) (2026-12-04)
+
+### ⚠ BREAKING CHANGES
+
+* content is optional on load-thread's comments and
+load-conversation's messages. A deleted one has no content and deleted: true.
+
+* docs: name the two tools the deleted-entry helpers cover
+
+### Bug Fixes
+
+* mark deleted comments and messages instead of showing them as live ([#136](https://github.com/todoist/comms-mcp/issues/136)) ([a7ff27a](https://github.com/todoist/comms-mcp/commit/a7ff27a26fff695abd1eba6ce41821b5d7a4a942))
+
 ## [13.1.3](https://github.com/todoist/comms-mcp/compare/v13.1.2...v13.1.3) (2026-12-04)
 
 ### Bug Fixes
