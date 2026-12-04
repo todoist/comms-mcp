@@ -26,6 +26,10 @@ const mockCommsApi = vi.mocked(
             closeThread: vi.fn(),
             reopenThread: vi.fn(),
             getThread: vi.fn(),
+            markRead: vi.fn(),
+        },
+        conversations: {
+            markRead: vi.fn(),
         },
         channels: {
             getChannel: vi.fn(),
@@ -39,6 +43,8 @@ const { REPLY } = ToolNames
 describe(`${REPLY} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockCommsApi.threads.markRead.mockResolvedValue({ status: 'ok' })
+        mockCommsApi.conversations.markRead.mockResolvedValue({ status: 'ok' })
     })
 
     describe('replying to threads', () => {
@@ -574,6 +580,186 @@ describe(`${REPLY} tool`, () => {
             )
 
             expect(mockCommsApi.conversationMessages.createMessage).not.toHaveBeenCalled()
+        })
+    })
+
+    // Comms never moves the poster's own read position when they post, so a reply to
+    // something unread left it unread until a separate mark-read.
+    describe('marking the reply read', () => {
+        it('should mark a thread read through the posted comment', async () => {
+            mockCommsApi.comments.createComment.mockResolvedValue(
+                createMockComment({ objIndex: 7 }),
+            )
+
+            const result = await reply.execute(
+                { targetType: 'thread', targetId: TEST_IDS.THREAD_1, content: 'On it' },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.threads.markRead).toHaveBeenCalledWith({
+                id: TEST_IDS.THREAD_1,
+                objIndex: 7,
+            })
+            expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
+            expect(extractStructuredContent(result).markedAsRead).toBe(true)
+            expect(extractTextContent(result)).toContain('**Marked as read:** yes\n')
+        })
+
+        it('should mark a conversation read through the posted message', async () => {
+            mockCommsApi.conversationMessages.createMessage.mockResolvedValue(
+                createMockConversationMessage({ id: TEST_IDS.MESSAGE_2 }),
+            )
+
+            const result = await reply.execute(
+                { targetType: 'conversation', targetId: TEST_IDS.CONVERSATION_1, content: 'On it' },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.conversations.markRead).toHaveBeenCalledWith({
+                id: TEST_IDS.CONVERSATION_1,
+                messageId: TEST_IDS.MESSAGE_2,
+            })
+            expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
+            expect(extractStructuredContent(result).markedAsRead).toBe(true)
+            expect(extractTextContent(result)).toContain('**Marked as read:** yes\n')
+        })
+
+        it.each([
+            ['close', 'closeThread'],
+            ['reopen', 'reopenThread'],
+        ] as const)(
+            'should mark a thread read through the comment that %ss it',
+            async (threadAction, method) => {
+                mockCommsApi.threads[method].mockResolvedValue(createMockComment({ objIndex: 12 }))
+
+                const result = await reply.execute(
+                    {
+                        targetType: 'thread',
+                        targetId: TEST_IDS.THREAD_1,
+                        content: 'Done here',
+                        threadAction,
+                    },
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.threads.markRead).toHaveBeenCalledWith({
+                    id: TEST_IDS.THREAD_1,
+                    objIndex: 12,
+                })
+                expect(extractStructuredContent(result).markedAsRead).toBe(true)
+            },
+        )
+
+        it('should leave a thread unread when markAsRead is false', async () => {
+            mockCommsApi.comments.createComment.mockResolvedValue(createMockComment())
+
+            const result = await reply.execute(
+                {
+                    targetType: 'thread',
+                    targetId: TEST_IDS.THREAD_1,
+                    content: 'On it',
+                    markAsRead: false,
+                },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.comments.createComment).toHaveBeenCalled()
+            expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
+            expect(extractStructuredContent(result).markedAsRead).toBe(false)
+            expect(extractTextContent(result)).not.toContain('Marked as read')
+        })
+
+        it('should leave a conversation unread when markAsRead is false', async () => {
+            mockCommsApi.conversationMessages.createMessage.mockResolvedValue(
+                createMockConversationMessage(),
+            )
+
+            const result = await reply.execute(
+                {
+                    targetType: 'conversation',
+                    targetId: TEST_IDS.CONVERSATION_1,
+                    content: 'On it',
+                    markAsRead: false,
+                },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.conversationMessages.createMessage).toHaveBeenCalled()
+            expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
+            expect(extractStructuredContent(result).markedAsRead).toBe(false)
+            expect(extractTextContent(result)).not.toContain('Marked as read')
+        })
+
+        it('should not mark anything read when the reply fails', async () => {
+            mockCommsApi.conversationMessages.createMessage.mockRejectedValue(
+                new Error('Conversation not found'),
+            )
+
+            await expect(
+                reply.execute(
+                    {
+                        targetType: 'conversation',
+                        targetId: TEST_IDS.CONVERSATION_1,
+                        content: 'On it',
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('Conversation not found')
+
+            expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
+        })
+
+        it('should report the posted reply when marking it read fails', async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+            mockCommsApi.conversationMessages.createMessage.mockResolvedValue(
+                createMockConversationMessage(),
+            )
+            mockCommsApi.conversations.markRead.mockRejectedValue(new Error('Service unavailable'))
+
+            const result = await reply.execute(
+                {
+                    targetType: 'conversation',
+                    targetId: TEST_IDS.CONVERSATION_1,
+                    content: 'On it',
+                },
+                mockCommsApi,
+            )
+
+            const structuredContent = extractStructuredContent(result)
+            expect(structuredContent.success).toBe(true)
+            expect(structuredContent.replyId).toBe(TEST_IDS.MESSAGE_1)
+            expect(structuredContent.markedAsRead).toBe(false)
+            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(consoleError).toHaveBeenCalledWith(
+                `${REPLY}: operations failed: Service unavailable`,
+                expect.objectContaining({
+                    warningSample: [
+                        {
+                            item: TEST_IDS.CONVERSATION_1,
+                            op: 'markRead',
+                            error: 'Service unavailable',
+                        },
+                    ],
+                }),
+            )
+            consoleError.mockRestore()
+        })
+
+        it('should report the thread unmarked when the comment comes back without its position', async () => {
+            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+            mockCommsApi.comments.createComment.mockResolvedValue(
+                createMockComment({ objIndex: null }),
+            )
+
+            const result = await reply.execute(
+                { targetType: 'thread', targetId: TEST_IDS.THREAD_1, content: 'On it' },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
+            expect(extractStructuredContent(result).markedAsRead).toBe(false)
+            expect(extractTextContent(result)).toContain('**Marked as read:** no')
+            consoleError.mockRestore()
         })
     })
 
