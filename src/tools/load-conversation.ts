@@ -108,7 +108,8 @@ const loadConversation = {
             messages.map((m) => [m.id, normalizeReactions(m.reactions)]),
         )
 
-        // A pinner or reactor may have left the chat since, so they're looked up as well.
+        // A pinner may have left the chat since, so they're looked up as well. Reactors
+        // outside this set are looked up on their own, below.
         const userIds = new Set(conversation.userIds)
         for (const message of messages) {
             if (message.pinnedBy) userIds.add(message.pinnedBy)
