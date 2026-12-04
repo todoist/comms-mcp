@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { LoadThreadOutputSchema } from '../utils/output-schemas.js'
 import {
     createMockComment,
     createMockThread,
@@ -123,6 +124,40 @@ describe(`${LOAD_THREAD} tool`, () => {
                 }),
                 expect.not.objectContaining({ pinnedDate: expect.anything() }),
             ])
+        })
+
+        it('should mark a deleted comment, and leave out its placeholder content', async () => {
+            // The API keeps a deleted comment in place, with "-" as its content.
+            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+            mockCommsApi.comments.getComments.mockResolvedValue([
+                createMockComment({ id: TEST_IDS.COMMENT_1, content: '-', deleted: true }),
+                createMockComment({
+                    id: TEST_IDS.COMMENT_2,
+                    content: 'Still here',
+                    deleted: false,
+                }),
+            ])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds([makeUser(TEST_IDS.USER_1, 'Test User 1')]),
+            )
+
+            const result = await loadThread.execute(
+                { threadId: TEST_IDS.THREAD_1, limit: 50, includeParticipants: false },
+                mockCommsApi,
+            )
+
+            const lines = extractTextContent(result).split('\n')
+            expect(lines).toContain(`### Comment ${TEST_IDS.COMMENT_1} (deleted)`)
+            expect(lines).toContain('_This comment was deleted._')
+            expect(lines).toContain(`### Comment ${TEST_IDS.COMMENT_2}`)
+            expect(lines).toContain('Still here')
+            expect(lines).not.toContain('-')
+            const { comments } = LoadThreadOutputSchema.parse(result.structuredContent)
+            expect(comments[0]).toMatchObject({ id: TEST_IDS.COMMENT_1, deleted: true })
+            expect(comments[0]).not.toHaveProperty('content')
+            expect(comments[1]).toMatchObject({ id: TEST_IDS.COMMENT_2, content: 'Still here' })
+            expect(comments[1]).not.toHaveProperty('deleted')
         })
 
         it('should load thread with comments and participants', async () => {
