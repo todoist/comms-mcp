@@ -17,13 +17,28 @@ export function normalizeReactions(value: Record<string, number[]> | null | unde
         .map(([emoji, userIds]) => ({ emoji, userIds }))
 }
 
-/** Adds every user who reacted to `into`, so their names are looked up with the rest. */
-export function addReactorIds(reactions: readonly Reaction[], into: Set<number>): void {
-    for (const reaction of reactions) {
-        for (const id of reaction.userIds) {
-            into.add(id)
+/**
+ * The users who reacted and are not in `known`, the IDs a tool already looks up
+ * for its creators and participants. A tool looks these up in a request of their
+ * own: the SDK fetches a long ID list in several requests and rejects when any of
+ * them fails, so sharing one lookup would let a failure over reactors cost the
+ * names of everyone else as well.
+ */
+export function otherReactorIds(
+    reactions: Iterable<readonly Reaction[]>,
+    known: ReadonlySet<number>,
+): number[] {
+    const ids = new Set<number>()
+    for (const list of reactions) {
+        for (const { userIds } of list) {
+            for (const id of userIds) {
+                if (!known.has(id)) {
+                    ids.add(id)
+                }
+            }
         }
     }
+    return [...ids]
 }
 
 /**
@@ -59,8 +74,10 @@ export function toOutputReactions(
 }
 
 /**
- * Render a one-line `**Reactions:** 1️⃣ 2 (Ana, Bo (you)); 2️⃣ 1 (Cy)` summary, or
- * `undefined` when there are none, so an item without reactions costs no line.
+ * Render a one-line `**Reactions:** 1️⃣ 2 (Ana (1), Bo (2, you)); 2️⃣ 1 (Cy (3))`
+ * summary, or `undefined` when there are none, so an item without reactions costs
+ * no line. Each user's ID tells apart two people with the same name, or several
+ * who could not be named.
  */
 export function formatReactionsLine(
     reactions: readonly OutputReaction[],
@@ -70,10 +87,10 @@ export function formatReactionsLine(
         return undefined
     }
     const items = reactions.map(({ emoji, count, users }) => {
-        const names = users.map(({ id, name }) => {
-            const label = name ?? UNKNOWN_USER
-            return id === sessionUserId ? `${label} (you)` : label
-        })
+        const names = users.map(
+            ({ id, name }) =>
+                `${name ?? UNKNOWN_USER} (${id === sessionUserId ? `${id}, you` : id})`,
+        )
         return `${emoji} ${count} (${names.join(', ')})`
     })
     return `**Reactions:** ${items.join('; ')}`

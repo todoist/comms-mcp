@@ -10,10 +10,10 @@ import {
     type OutputReaction,
 } from '../utils/output-schemas.js'
 import {
-    addReactorIds,
     fetchSessionUserId,
     formatReactionsLine,
     normalizeReactions,
+    otherReactorIds,
     toOutputReactions,
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -116,22 +116,24 @@ const loadThread = {
 
         // Collect all unique user IDs
         const userIds = new Set<number>([thread.creator])
-        addReactorIds(threadReactions, userIds)
         for (const comment of comments) {
             userIds.add(comment.creator)
             if (comment.pinnedBy) userIds.add(comment.pinnedBy)
-            addReactorIds(reactionsByComment.get(comment.id) ?? [], userIds)
         }
         if (includeParticipants && thread.participants) {
             for (const participantId of thread.participants) {
                 userIds.add(participantId)
             }
         }
+        const reactorIds = otherReactorIds(
+            [threadReactions, ...reactionsByComment.values()],
+            userIds,
+        )
         const hasReactions =
             threadReactions.length > 0 || [...reactionsByComment.values()].some((r) => r.length > 0)
 
         // Fetch channel and all user info in parallel
-        const [channel, users, sessionUserId] = await Promise.all([
+        const [channel, users, reactors, sessionUserId] = await Promise.all([
             client.channels.getChannel(thread.channelId),
             // IDs that can't be resolved are simply absent from the lookup, so a
             // single inaccessible user doesn't fail the whole thread.
@@ -142,13 +144,20 @@ const loadThread = {
                 thread.workspaceId,
                 Array.from(userIds),
             ),
+            resolveUsersWithLog(
+                client,
+                ToolNames.LOAD_THREAD,
+                'failed to resolve reactor',
+                thread.workspaceId,
+                reactorIds,
+            ),
             hasReactions
                 ? fetchSessionUserId(client, ToolNames.LOAD_THREAD)
                 : Promise.resolve(undefined),
         ])
 
         const userLookup: Record<number, string> = {}
-        for (const [id, user] of users) {
+        for (const [id, user] of [...users, ...reactors]) {
             userLookup[id] = user.fullName
         }
 

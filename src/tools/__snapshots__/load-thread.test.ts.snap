@@ -120,7 +120,7 @@ exports[`load-thread tool > reactions > lists reactions on the thread and on eac
 
 Test thread content
 
-**Reactions:** 👍 1 (Test User 2)
+**Reactions:** 👍 1 (Test User 2 (44444))
 
 ## Comments (1)
 
@@ -129,7 +129,7 @@ Test thread content
 
 Vote: 1️⃣ Thursday, 2️⃣ Friday
 
-**Reactions:** 1️⃣ 2 (Test User 1, Test User 3 (you))
+**Reactions:** 1️⃣ 2 (Test User 1 (22222), Test User 3 (55555, you))
 
 ## Participants
 

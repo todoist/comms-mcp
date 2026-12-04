@@ -10,10 +10,10 @@ import {
     type OutputReaction,
 } from '../utils/output-schemas.js'
 import {
-    addReactorIds,
     fetchSessionUserId,
     formatReactionsLine,
     normalizeReactions,
+    otherReactorIds,
     toOutputReactions,
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -112,12 +112,12 @@ const loadConversation = {
         const userIds = new Set(conversation.userIds)
         for (const message of messages) {
             if (message.pinnedBy) userIds.add(message.pinnedBy)
-            addReactorIds(reactionsByMessage.get(message.id) ?? [], userIds)
         }
+        const reactorIds = otherReactorIds(reactionsByMessage.values(), userIds)
         const hasReactions = [...reactionsByMessage.values()].some((r) => r.length > 0)
         // A participant that cannot be resolved is dropped rather than failing the
         // whole conversation; the message list matters more than every name.
-        const [userInfo, sessionUserId] = await Promise.all([
+        const [participants, reactors, sessionUserId] = await Promise.all([
             resolveUsersWithLog(
                 client,
                 ToolNames.LOAD_CONVERSATION,
@@ -125,10 +125,18 @@ const loadConversation = {
                 conversation.workspaceId,
                 Array.from(userIds),
             ),
+            resolveUsersWithLog(
+                client,
+                ToolNames.LOAD_CONVERSATION,
+                'failed to resolve reactor',
+                conversation.workspaceId,
+                reactorIds,
+            ),
             hasReactions
                 ? fetchSessionUserId(client, ToolNames.LOAD_CONVERSATION)
                 : Promise.resolve(undefined),
         ])
+        const userInfo = new Map([...participants, ...reactors])
 
         // Build text content
         const lines: string[] = [
