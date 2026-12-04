@@ -1,3 +1,9 @@
+## [13.1.3](https://github.com/todoist/comms-mcp/compare/v13.1.2...v13.1.3) (2026-12-04)
+
+### Bug Fixes
+
+* show reactor IDs and look reactors up apart from everyone else ([#134](https://github.com/todoist/comms-mcp/issues/134)) ([b53fee4](https://github.com/todoist/comms-mcp/commit/b53fee4339322bed5e6ffed24b803e8311974740))
+
 ## [13.1.2](https://github.com/todoist/comms-mcp/compare/v13.1.1...v13.1.2) (2026-12-04)
 
 ### Bug Fixes
