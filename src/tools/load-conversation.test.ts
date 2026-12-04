@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { LoadConversationOutputSchema } from '../utils/output-schemas.js'
 import {
     createMockConversation,
     createMockConversationMessage,
@@ -106,6 +107,41 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 }),
                 expect.not.objectContaining({ pinnedDate: expect.anything() }),
             ])
+        })
+
+        it('should mark a deleted message, and leave out its placeholder content', async () => {
+            // The API keeps a deleted message in place, with "-" as its content.
+            mockCommsApi.conversations.getConversation.mockResolvedValue(createMockConversation())
+            mockCommsApi.conversationMessages.getMessages.mockResolvedValue([
+                createMockConversationMessage({
+                    id: TEST_IDS.MESSAGE_1,
+                    content: '-',
+                    deleted: true,
+                }),
+                createMockConversationMessage({
+                    id: TEST_IDS.MESSAGE_2,
+                    content: 'Still here',
+                    deleted: false,
+                }),
+            ])
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const result = await loadConversation.execute(
+                { conversationId: TEST_IDS.CONVERSATION_1, limit: 50, includeParticipants: false },
+                mockCommsApi,
+            )
+
+            const lines = extractTextContent(result).split('\n')
+            expect(lines).toContain(`### Message ${TEST_IDS.MESSAGE_1} (deleted)`)
+            expect(lines).toContain('_This message was deleted._')
+            expect(lines).toContain(`### Message ${TEST_IDS.MESSAGE_2}`)
+            expect(lines).toContain('Still here')
+            expect(lines).not.toContain('-')
+            const { messages } = LoadConversationOutputSchema.parse(result.structuredContent)
+            expect(messages[0]).toMatchObject({ id: TEST_IDS.MESSAGE_1, deleted: true })
+            expect(messages[0]).not.toHaveProperty('content')
+            expect(messages[1]).toMatchObject({ id: TEST_IDS.MESSAGE_2, content: 'Still here' })
+            expect(messages[1]).not.toHaveProperty('deleted')
         })
 
         it('should load conversation with messages and participants', async () => {

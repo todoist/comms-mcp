@@ -4,6 +4,7 @@ import type { CommsTool } from '../comms-tool.js'
 import { formatAttachmentsLine, normalizeAttachments } from '../utils/attachments.js'
 import { UNKNOWN_USER } from '../utils/constants.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
+import { contentFields, deletedMarker, entryBody } from '../utils/deleted.js'
 import {
     LoadThreadOutputSchema,
     type OutputAttachment,
@@ -71,7 +72,8 @@ type LoadThreadStructured = {
     }
     comments: Array<{
         id: string
-        content: string
+        content?: string
+        deleted?: true
         creator: number
         creatorName?: string
         threadId: string
@@ -219,12 +221,12 @@ const loadThread = {
                 comment.pinnedDate && comment.pinnedBy
                     ? ` | **Pinned:** ${comment.pinnedDate.toISOString()} by ${userLookup[comment.pinnedBy] ?? UNKNOWN_USER} (${comment.pinnedBy})`
                     : ''
-            lines.push(`### Comment ${comment.id}`)
+            lines.push(`### Comment ${comment.id}${deletedMarker(comment)}`)
             lines.push(
                 `**Creator:** ${commentCreatorName ?? UNKNOWN_USER} (${comment.creator}) | **Posted:** ${commentDate}${pinned}`,
             )
             lines.push('')
-            lines.push(comment.content)
+            lines.push(entryBody(comment, 'comment'))
             const commentAttachmentsLine = formatAttachmentsLine(
                 attachmentsByComment.get(comment.id),
             )
@@ -287,7 +289,7 @@ const loadThread = {
             },
             comments: comments.map((c) => ({
                 id: c.id,
-                content: c.content,
+                ...contentFields(c),
                 creator: c.creator,
                 creatorName: userLookup[c.creator],
                 threadId: c.threadId,

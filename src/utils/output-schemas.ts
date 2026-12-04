@@ -118,7 +118,11 @@ export const LoadThreadOutputSchema = z.object({
     comments: z.array(
         z.object({
             id: z.string(),
-            content: z.string(),
+            content: z.string().optional(),
+            deleted: z
+                .literal(true)
+                .optional()
+                .describe('Set when deleted; content is then left out.'),
             creator: z.number(),
             creatorName: z.string().optional(),
             threadId: z.string(),
@@ -150,7 +154,11 @@ export const LoadConversationOutputSchema = z.object({
     messages: z.array(
         z.object({
             id: z.string(),
-            content: z.string(),
+            content: z.string().optional(),
+            deleted: z
+                .literal(true)
+                .optional()
+                .describe('Set when deleted; content is then left out.'),
             creatorId: z.number(),
             creatorName: z.string().optional(),
             conversationId: z.string(),

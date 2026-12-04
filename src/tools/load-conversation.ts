@@ -4,6 +4,7 @@ import type { CommsTool } from '../comms-tool.js'
 import { formatAttachmentsLine, normalizeAttachments } from '../utils/attachments.js'
 import { UNKNOWN_USER } from '../utils/constants.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
+import { contentFields, deletedMarker, entryBody } from '../utils/deleted.js'
 import {
     LoadConversationOutputSchema,
     type OutputAttachment,
@@ -60,7 +61,8 @@ type LoadConversationStructured = {
     }
     messages: Array<{
         id: string
-        content: string
+        content?: string
+        deleted?: true
         creatorId: number
         creatorName?: string
         conversationId: string
@@ -186,12 +188,12 @@ const loadConversation = {
                 message.pinnedDate && message.pinnedBy
                     ? ` | **Pinned:** ${message.pinnedDate.toISOString()} by ${userInfo.get(message.pinnedBy)?.fullName ?? UNKNOWN_USER}`
                     : ''
-            lines.push(`### Message ${message.id}`)
+            lines.push(`### Message ${message.id}${deletedMarker(message)}`)
             lines.push(
                 `**Creator:** ${userInfo.get(message.creator)?.fullName ?? UNKNOWN_USER} | **Posted:** ${messageDate}${pinned}`,
             )
             lines.push('')
-            lines.push(message.content)
+            lines.push(entryBody(message, 'message'))
             const attachmentsLine = formatAttachmentsLine(attachmentsByMessage.get(message.id))
             if (attachmentsLine) {
                 lines.push('')
@@ -226,7 +228,7 @@ const loadConversation = {
             },
             messages: messages.map((m) => ({
                 id: m.id,
-                content: m.content,
+                ...contentFields(m),
                 creatorId: m.creator,
                 creatorName: userInfo.get(m.creator)?.fullName,
                 conversationId: m.conversationId,
