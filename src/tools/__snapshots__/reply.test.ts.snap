@@ -7,6 +7,7 @@ exports[`reply tool > closing and reopening threads > should close a thread with
 **Reply ID:** comment-id-1
 **Created:** 2024-01-01T00:00:00.000Z
 **Thread state:** Closed
+**Marked as read:** yes
 
 ## Content
 
@@ -20,10 +21,24 @@ exports[`reply tool > closing and reopening threads > should reopen a thread wit
 **Reply ID:** comment-id-1
 **Created:** 2024-01-01T00:00:00.000Z
 **Thread state:** Reopened
+**Marked as read:** yes
 
 ## Content
 
 Reopening, the fix regressed."
+`;
+
+exports[`reply tool > marking the reply read > should report the posted reply when marking it read fails 1`] = `
+"# Reply Posted
+
+**Target:** Conversation conv-id-1
+**Reply ID:** msg-id-1
+**Created:** 2024-01-01T00:00:00.000Z
+**Marked as read:** no (Service unavailable). The reply was posted; use mark-read to mark the conversation read.
+
+## Content
+
+On it"
 `;
 
 exports[`reply tool > replying to conversations > should post a message to a conversation 1`] = `
@@ -32,6 +47,7 @@ exports[`reply tool > replying to conversations > should post a message to a con
 **Target:** Conversation conv-id-1
 **Reply ID:** msg-id-1
 **Created:** 2024-01-01T00:00:00.000Z
+**Marked as read:** yes
 
 ## Content
 
@@ -44,6 +60,7 @@ exports[`reply tool > replying to threads > should post a comment to a thread 1`
 **Target:** Thread thread-id-1
 **Reply ID:** comment-id-1
 **Created:** 2024-01-01T00:00:00.000Z
+**Marked as read:** yes
 
 ## Content
 
@@ -56,6 +73,7 @@ exports[`reply tool > replying to threads > should post a comment with recipient
 **Target:** Thread thread-id-1
 **Reply ID:** comment-id-1
 **Created:** 2024-01-01T00:00:00.000Z
+**Marked as read:** yes
 
 ## Content
 

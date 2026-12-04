@@ -604,6 +604,7 @@ export const ReplyOutputSchema = z.object({
     notifyAudience: z.enum(NOTIFY_AUDIENCES).optional(),
     groups: z.array(z.string()).optional(),
     threadAction: z.enum(THREAD_ACTIONS).optional(),
+    markedAsRead: z.boolean(),
 })
 
 /**

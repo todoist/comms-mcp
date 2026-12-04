@@ -9,10 +9,11 @@ import {
 } from '@todoist/comms-sdk'
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
+import { logOperationFailures } from '../utils/degrade.js'
 import { confirmNotifyingEveryone } from '../utils/notify-everyone.js'
 import { type ReplyOutput, ReplyOutputSchema } from '../utils/output-schemas.js'
 import { quote } from '../utils/quote.js'
-import { ReplyTargetTypeSchema } from '../utils/target-types.js'
+import { type ReplyTargetType, ReplyTargetTypeSchema } from '../utils/target-types.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -49,6 +50,12 @@ const ArgsSchema = {
         .optional()
         .describe(
             "Thread replies only. 'close' closes the thread for everyone with this reply; it then accepts no new comments until reopened. 'reopen' reopens it. Unlike mark-done, which only archives the thread in your own inbox.",
+        ),
+    markAsRead: z
+        .boolean()
+        .optional()
+        .describe(
+            'Mark the thread or conversation read for you through this reply (default true). Anything posted after it stays unread. false leaves your read state as it was.',
         ),
 }
 
@@ -132,16 +139,53 @@ async function explainRefusedReply(
     return message ? Object.assign(new Error(message), { cause: error }) : error
 }
 
+/**
+ * Marks the target read for the person replying, through the reply just posted.
+ * Comms leaves the poster's own unread marker where it was when they post, so a
+ * reply to something unread would otherwise leave it unread. Marking through the
+ * reply itself, not the target's latest comment or message, keeps anything
+ * posted after it unread.
+ *
+ * Returns why it failed, or undefined once marked. The reply is already posted,
+ * so a failure is reported rather than thrown: an error would read as a failed
+ * post and invite a second one.
+ */
+async function markReadThroughReply(
+    targetType: ReplyTargetType,
+    targetId: string,
+    markRead: () => Promise<unknown>,
+): Promise<string | undefined> {
+    try {
+        await markRead()
+        return undefined
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        logOperationFailures(ToolNames.REPLY, [], {
+            warnings: [{ item: targetId, op: 'markRead', error: message }],
+            context: { targetType },
+        })
+        return message
+    }
+}
+
 const reply = {
     name: ToolNames.REPLY,
     description:
-        'Post a reply to a thread (as a comment) or conversation (as a message). Thread replies notify everyone who has interacted with the thread by default unless user recipients, groups, or a notifyAudience are provided. Pass threadAction to close or reopen the thread with the reply.',
+        'Post a reply to a thread (as a comment) or conversation (as a message), marking it read for you through the reply. Thread replies notify everyone who has interacted with the thread by default unless user recipients, groups, or a notifyAudience are provided. Pass threadAction to close or reopen the thread with the reply.',
     parameters: ArgsSchema,
     outputSchema: ReplyOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async execute(args, client, request?) {
-        const { targetType, targetId, content, recipients, groups, notifyAudience, threadAction } =
-            args
+        const {
+            targetType,
+            targetId,
+            content,
+            recipients,
+            groups,
+            notifyAudience,
+            threadAction,
+            markAsRead = true,
+        } = args
 
         if (targetType === 'conversation' && groups !== undefined) {
             throw new Error('groups can only be used when replying to a thread.')
@@ -193,6 +237,8 @@ const reply = {
         let replyId: string
         let created: Date
         let replyUrl: string
+        // Undefined when Comms gave no position to mark the reply read through.
+        let markRead: (() => Promise<unknown>) | undefined
 
         if (targetType === 'thread') {
             const notification = notifiesNobody
@@ -221,6 +267,11 @@ const reply = {
                 throw await explainRefusedReply(client, targetId, threadAction, error)
             })
             replyId = comment.id
+            const { objIndex } = comment
+            markRead =
+                typeof objIndex === 'number'
+                    ? () => client.threads.markRead({ id: targetId, objIndex })
+                    : undefined
             replyUrl =
                 comment.url ??
                 getFullCommsURL({
@@ -241,6 +292,7 @@ const reply = {
                 content,
             })
             replyId = message.id
+            markRead = () => client.conversations.markRead({ id: targetId, messageId: message.id })
             replyUrl =
                 message.url ??
                 getFullCommsURL({
@@ -256,6 +308,13 @@ const reply = {
                 : new Date()
         }
 
+        const markReadError = !markAsRead
+            ? undefined
+            : markRead
+              ? await markReadThroughReply(targetType, targetId, markRead)
+              : 'Comms returned the comment without its position in the thread'
+        const markedAsRead = markAsRead && markReadError === undefined
+
         const lines: string[] = [
             `# Reply Posted`,
             '',
@@ -266,6 +325,12 @@ const reply = {
                 ? [`**Thread state:** ${THREAD_ACTION_STEPS[threadAction].result}`]
                 : []),
             ...(notifiesNobody ? ['**Notified:** nobody'] : []),
+            ...(markedAsRead ? ['**Marked as read:** yes'] : []),
+            ...(markReadError !== undefined
+                ? [
+                      `**Marked as read:** no (${markReadError}). The reply was posted; use mark-read to mark the ${targetType} read.`,
+                  ]
+                : []),
             '',
             '## Content',
             '',
@@ -285,6 +350,7 @@ const reply = {
             ...(groupsToNotify ? { groups: groupsToNotify } : {}),
             ...(appliedAudience ? { notifyAudience: appliedAudience } : {}),
             ...(threadAction ? { threadAction } : {}),
+            markedAsRead,
         }
 
         return {
