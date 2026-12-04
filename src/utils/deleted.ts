@@ -1,5 +1,6 @@
 // The API keeps a deleted comment or message in place, with "-" as its content and
-// `deleted: true`. These helpers keep that placeholder out of every tool's output.
+// `deleted: true`. These helpers keep that placeholder out of load-thread's and
+// load-conversation's output. search-content and get-mentions don't use them yet.
 
 type DeletableEntry = { content: string; deleted?: boolean | null }
 
