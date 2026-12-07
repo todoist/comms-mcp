@@ -24,4 +24,8 @@ export const ToolNames = {
     LIST_CHANNELS: 'list-channels',
     LIST_CONVERSATIONS: 'list-conversations',
     LIST_THREADS: 'list-threads',
+    LIST_DRAFTS: 'list-drafts',
+    SAVE_DRAFT: 'save-draft',
+    DELETE_DRAFT: 'delete-draft',
+    SEND_DRAFT: 'send-draft',
 } as const

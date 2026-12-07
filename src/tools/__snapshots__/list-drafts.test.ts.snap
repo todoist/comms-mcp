@@ -1,0 +1,28 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`list-drafts tool > lists every draft in the workspace, newest edit first, with its target, text and version 1`] = `
+"# Drafts
+
+**Workspace:** 11111
+
+## Draft 1
+
+**Draft:** new-thread draft new-thread-id-1 (targetType new-thread, targetId new-thread-id-1)
+**Channel:** channel-id-1
+**Version:** 1
+**Title:** Q3 plan
+**Last edited:** 2024-01-05T00:00:00.000Z
+**Recipients:** 44444
+**Open in Comms:** https://comms.todoist.com/11111/ch/channel-id-1/
+
+Newer thread draft
+
+## Draft 2
+
+**Draft:** reply draft on thread thread-id-1 (targetType thread, targetId thread-id-1)
+**Version:** 3
+**Last edited:** 2024-01-02T00:00:00.000Z
+**Open in Comms:** https://comms.todoist.com/11111/ch/channel-id-1/t/thread-id-1/
+
+Older reply draft"
+`;

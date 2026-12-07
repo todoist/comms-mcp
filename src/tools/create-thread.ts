@@ -45,16 +45,26 @@ const ArgsSchema = {
 type CreateThreadArgs = z.infer<z.ZodObject<typeof ArgsSchema>>
 
 /**
- * Posts a thread as create-thread does. `id` posts it under an id the caller chose, as
- * send-draft does for a new-thread draft, whose id is the thread's id.
+ * Posts a thread as create-thread does. `id` posts it under an id the caller chose, and
+ * `draftVersion` discards the poster's draft for that id in the same transaction, as send-draft
+ * does for a new-thread draft, whose target id is the thread's id.
  */
 async function postThread(
-    args: CreateThreadArgs & { id?: string },
+    args: CreateThreadArgs & { id?: string; draftVersion?: number },
     client: CommsApi,
     request?: ToolRequest,
 ): ExecuteResult<typeof CreateThreadOutputSchema.shape> {
-    const { id, channelId, title, content, recipients, groups, notifyAudience, displayInInbox } =
-        args
+    const {
+        id,
+        channelId,
+        title,
+        content,
+        recipients,
+        groups,
+        notifyAudience,
+        displayInInbox,
+        draftVersion,
+    } = args
 
     // A thread that names no audience gets the channel's defaults, which may be everyone.
     const namesNoAudience =
@@ -77,6 +87,7 @@ async function postThread(
         recipients,
         groups,
         notifyAudience,
+        draftVersion,
     })
 
     const wantsInboxDisplay =

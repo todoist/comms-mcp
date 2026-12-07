@@ -157,5 +157,29 @@ describeToolAnnotations({
             destructiveHint: false,
             idempotentHint: true,
         },
+        [ToolNames.LIST_DRAFTS]: {
+            title: 'Comms: List Drafts',
+            readOnlyHint: true,
+            destructiveHint: false,
+            idempotentHint: true,
+        },
+        [ToolNames.SAVE_DRAFT]: {
+            title: 'Comms: Save Draft',
+            readOnlyHint: false,
+            destructiveHint: true,
+            idempotentHint: false,
+        },
+        [ToolNames.DELETE_DRAFT]: {
+            title: 'Comms: Delete Draft',
+            readOnlyHint: false,
+            destructiveHint: true,
+            idempotentHint: true,
+        },
+        [ToolNames.SEND_DRAFT]: {
+            title: 'Comms: Send Draft',
+            readOnlyHint: false,
+            destructiveHint: false,
+            idempotentHint: false,
+        },
     },
 })

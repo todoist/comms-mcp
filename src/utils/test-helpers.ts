@@ -3,6 +3,7 @@ import type {
     Comment,
     Conversation,
     ConversationMessage,
+    Draft,
     Thread,
     User,
     Workspace,
@@ -76,6 +77,36 @@ export function createMockComment(overrides: Partial<Comment> = {}): Comment {
         reactions: {},
         objIndex: 1,
         url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/c/${TEST_IDS.COMMENT_1}`,
+        ...overrides,
+    }
+}
+
+/**
+ * Creates a mock reply Draft (kind `comment`) with all required properties and sensible defaults.
+ * Pass only the properties you want to override for your specific test.
+ */
+export function createMockDraft(overrides: Partial<Draft> = {}): Draft {
+    return {
+        workspaceId: TEST_IDS.WORKSPACE_1,
+        kind: 'comment',
+        threadId: TEST_IDS.THREAD_1,
+        channelId: TEST_IDS.CHANNEL_1,
+        conversationId: null,
+        title: null,
+        content: 'Draft reply text',
+        recipients: [],
+        groups: [],
+        directMentions: [],
+        directGroupMentions: [],
+        attachments: [],
+        taskLinks: [],
+        isClosingThread: false,
+        madeToConclude: false,
+        version: 3,
+        created: new Date('2024-01-01T00:00:00Z'),
+        updated: new Date('2024-01-02T00:00:00Z'),
+        edited: new Date('2024-01-02T00:00:00Z'),
+        deleted: false,
         ...overrides,
     }
 }
@@ -237,6 +268,7 @@ export const TEST_IDS = {
     MESSAGE_1: 'msg-id-1',
     MESSAGE_2: 'msg-id-2',
     CHANNEL_1: 'channel-id-1',
+    NEW_THREAD_1: 'new-thread-id-1',
     GROUP_1: 'group-id-1',
     GROUP_2: 'group-id-2',
     WORKSPACE_1: 11111,

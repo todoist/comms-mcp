@@ -7,6 +7,7 @@ import {
     THREAD_ACTIONS,
     type ThreadAction,
 } from '@todoist/comms-sdk'
+import type { ExecuteResult, ToolRequest } from '@todoist/mcp-core'
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
 import { logOperationFailures } from '../utils/degrade.js'
@@ -168,6 +169,202 @@ async function markReadThroughReply(
     }
 }
 
+type ReplyArgs = z.infer<z.ZodObject<typeof ArgsSchema>>
+
+/**
+ * Posts a reply as the reply tool does. `draftVersion` discards the poster's draft for the
+ * target in the same transaction, if it is still at that version, as send-draft does.
+ */
+async function postReply(
+    args: ReplyArgs & { draftVersion?: number },
+    client: CommsApi,
+    request?: ToolRequest,
+): ExecuteResult<typeof ReplyOutputSchema.shape> {
+    const {
+        targetType,
+        targetId,
+        content,
+        recipients,
+        groups,
+        notifyAudience,
+        threadAction,
+        markAsRead = true,
+        draftVersion,
+    } = args
+
+    if (targetType === 'conversation' && groups !== undefined) {
+        throw new Error('groups can only be used when replying to a thread.')
+    }
+    if (targetType === 'conversation' && notifyAudience !== undefined) {
+        throw new Error('notifyAudience can only be used when replying to a thread.')
+    }
+    if (targetType === 'conversation' && threadAction !== undefined) {
+        throw new Error(
+            'threadAction can only be used when replying to a thread; conversations cannot be closed.',
+        )
+    }
+
+    // Called directly, with no MCP request, the tool cannot ask, so it looks nothing up.
+    if (request && targetType === 'thread' && notifyAudience === 'channel') {
+        const thread = await client.threads.getThread(targetId)
+        // A reply the thread would refuse is refused now, before the user is asked about it.
+        const refusal =
+            typeof thread.closed === 'boolean'
+                ? describeRefusal(targetId, threadAction, thread.closed)
+                : undefined
+        if (refusal) throw new Error(refusal)
+        const pending = await confirmNotifyingEveryone(client, request, {
+            channelId: thread.channelId,
+            audience: 'always',
+            describePost: async () => `replies to the thread "${quote(thread.title)}"`,
+        })
+        if (pending) return pending
+    }
+
+    const groupsToNotify =
+        targetType === 'thread' && groups && groups.length > 0 ? groups : undefined
+    const appliedAudience: NotifyAudience | undefined =
+        targetType === 'thread'
+            ? (notifyAudience ??
+              (recipients === undefined && !groupsToNotify ? 'thread' : undefined))
+            : undefined
+    // An explicit empty recipients list with no other audience notifies nobody. The direct
+    // mention lists go out empty too: left out, Comms reads them from the content, and a
+    // group mention there notifies the group. An action that notifies everyone in the
+    // thread, such as closing, is never silent.
+    const notifiesNobody =
+        targetType === 'thread' &&
+        !(threadAction && THREAD_ACTION_STEPS[threadAction].notifiesEveryoneInThread) &&
+        recipients?.length === 0 &&
+        !groupsToNotify &&
+        !appliedAudience
+
+    let replyId: string
+    let created: Date
+    let replyUrl: string
+    // Undefined when Comms gave no position to mark the reply read through.
+    let markRead: (() => Promise<unknown>) | undefined
+
+    if (targetType === 'thread') {
+        const notification = notifiesNobody
+            ? {
+                  content,
+                  recipients: [],
+                  groups: [],
+                  directMentions: [],
+                  directGroupMentions: [],
+                  notifyAudience: undefined,
+                  draftVersion,
+              }
+            : {
+                  content,
+                  recipients,
+                  groups: groupsToNotify,
+                  notifyAudience: appliedAudience,
+                  draftVersion,
+              }
+        const comment = await (
+            threadAction
+                ? client.threads[THREAD_ACTION_STEPS[threadAction].method]({
+                      id: targetId,
+                      ...notification,
+                  })
+                : client.comments.createComment({ threadId: targetId, ...notification })
+        ).catch(async (error: unknown) => {
+            throw await explainRefusedReply(client, targetId, threadAction, error)
+        })
+        replyId = comment.id
+        const { objIndex } = comment
+        markRead =
+            typeof objIndex === 'number'
+                ? () => client.threads.markRead({ id: targetId, objIndex })
+                : undefined
+        replyUrl =
+            comment.url ??
+            getFullCommsURL({
+                workspaceId: comment.workspaceId,
+                channelId: comment.channelId,
+                threadId: comment.threadId,
+                commentId: comment.id,
+            })
+        const postedValue = comment.posted
+        created = postedValue
+            ? typeof postedValue === 'string'
+                ? new Date(postedValue)
+                : postedValue
+            : new Date()
+    } else {
+        const message = await client.conversationMessages.createMessage({
+            conversationId: targetId,
+            content,
+            draftVersion,
+        })
+        replyId = message.id
+        markRead = () => client.conversations.markRead({ id: targetId, messageId: message.id })
+        replyUrl =
+            message.url ??
+            getFullCommsURL({
+                workspaceId: message.workspaceId,
+                conversationId: message.conversationId,
+                messageId: message.id,
+            })
+        const postedValue = message.posted
+        created = postedValue
+            ? typeof postedValue === 'string'
+                ? new Date(postedValue)
+                : postedValue
+            : new Date()
+    }
+
+    const markReadError = !markAsRead
+        ? undefined
+        : markRead
+          ? await markReadThroughReply(targetType, targetId, markRead)
+          : 'Comms returned the comment without its position in the thread'
+    const markedAsRead = markAsRead && markReadError === undefined
+
+    const lines: string[] = [
+        `# Reply Posted`,
+        '',
+        `**Target:** ${targetType === 'thread' ? `Thread ${targetId}` : `Conversation ${targetId}`}`,
+        `**Reply ID:** ${replyId}`,
+        `**Created:** ${created.toISOString()}`,
+        ...(threadAction ? [`**Thread state:** ${THREAD_ACTION_STEPS[threadAction].result}`] : []),
+        ...(notifiesNobody ? ['**Notified:** nobody'] : []),
+        ...(markedAsRead ? ['**Marked as read:** yes'] : []),
+        ...(markReadError !== undefined
+            ? [
+                  `**Marked as read:** no (${markReadError}). The reply was posted; use mark-read to mark the ${targetType} read.`,
+              ]
+            : []),
+        '',
+        '## Content',
+        '',
+        content,
+    ]
+
+    const structuredContent: ReplyStructured = {
+        type: 'reply_result',
+        success: true,
+        targetType,
+        targetId,
+        replyId,
+        content,
+        created: created.toISOString(),
+        replyUrl,
+        ...(targetType === 'thread' && recipients ? { recipients } : {}),
+        ...(groupsToNotify ? { groups: groupsToNotify } : {}),
+        ...(appliedAudience ? { notifyAudience: appliedAudience } : {}),
+        ...(threadAction ? { threadAction } : {}),
+        markedAsRead,
+    }
+
+    return {
+        textContent: lines.join('\n'),
+        structuredContent,
+    }
+}
+
 const reply = {
     name: ToolNames.REPLY,
     description:
@@ -175,191 +372,11 @@ const reply = {
     parameters: ArgsSchema,
     outputSchema: ReplyOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-    async execute(args, client, request?) {
-        const {
-            targetType,
-            targetId,
-            content,
-            recipients,
-            groups,
-            notifyAudience,
-            threadAction,
-            markAsRead = true,
-        } = args
-
-        if (targetType === 'conversation' && groups !== undefined) {
-            throw new Error('groups can only be used when replying to a thread.')
-        }
-        if (targetType === 'conversation' && notifyAudience !== undefined) {
-            throw new Error('notifyAudience can only be used when replying to a thread.')
-        }
-        if (targetType === 'conversation' && threadAction !== undefined) {
-            throw new Error(
-                'threadAction can only be used when replying to a thread; conversations cannot be closed.',
-            )
-        }
-
-        // Called directly, with no MCP request, the tool cannot ask, so it looks nothing up.
-        if (request && targetType === 'thread' && notifyAudience === 'channel') {
-            const thread = await client.threads.getThread(targetId)
-            // A reply the thread would refuse is refused now, before the user is asked about it.
-            const refusal =
-                typeof thread.closed === 'boolean'
-                    ? describeRefusal(targetId, threadAction, thread.closed)
-                    : undefined
-            if (refusal) throw new Error(refusal)
-            const pending = await confirmNotifyingEveryone(client, request, {
-                channelId: thread.channelId,
-                audience: 'always',
-                describePost: async () => `replies to the thread "${quote(thread.title)}"`,
-            })
-            if (pending) return pending
-        }
-
-        const groupsToNotify =
-            targetType === 'thread' && groups && groups.length > 0 ? groups : undefined
-        const appliedAudience: NotifyAudience | undefined =
-            targetType === 'thread'
-                ? (notifyAudience ??
-                  (recipients === undefined && !groupsToNotify ? 'thread' : undefined))
-                : undefined
-        // An explicit empty recipients list with no other audience notifies nobody. The direct
-        // mention lists go out empty too: left out, Comms reads them from the content, and a
-        // group mention there notifies the group. An action that notifies everyone in the
-        // thread, such as closing, is never silent.
-        const notifiesNobody =
-            targetType === 'thread' &&
-            !(threadAction && THREAD_ACTION_STEPS[threadAction].notifiesEveryoneInThread) &&
-            recipients?.length === 0 &&
-            !groupsToNotify &&
-            !appliedAudience
-
-        let replyId: string
-        let created: Date
-        let replyUrl: string
-        // Undefined when Comms gave no position to mark the reply read through.
-        let markRead: (() => Promise<unknown>) | undefined
-
-        if (targetType === 'thread') {
-            const notification = notifiesNobody
-                ? {
-                      content,
-                      recipients: [],
-                      groups: [],
-                      directMentions: [],
-                      directGroupMentions: [],
-                      notifyAudience: undefined,
-                  }
-                : {
-                      content,
-                      recipients,
-                      groups: groupsToNotify,
-                      notifyAudience: appliedAudience,
-                  }
-            const comment = await (
-                threadAction
-                    ? client.threads[THREAD_ACTION_STEPS[threadAction].method]({
-                          id: targetId,
-                          ...notification,
-                      })
-                    : client.comments.createComment({ threadId: targetId, ...notification })
-            ).catch(async (error: unknown) => {
-                throw await explainRefusedReply(client, targetId, threadAction, error)
-            })
-            replyId = comment.id
-            const { objIndex } = comment
-            markRead =
-                typeof objIndex === 'number'
-                    ? () => client.threads.markRead({ id: targetId, objIndex })
-                    : undefined
-            replyUrl =
-                comment.url ??
-                getFullCommsURL({
-                    workspaceId: comment.workspaceId,
-                    channelId: comment.channelId,
-                    threadId: comment.threadId,
-                    commentId: comment.id,
-                })
-            const postedValue = comment.posted
-            created = postedValue
-                ? typeof postedValue === 'string'
-                    ? new Date(postedValue)
-                    : postedValue
-                : new Date()
-        } else {
-            const message = await client.conversationMessages.createMessage({
-                conversationId: targetId,
-                content,
-            })
-            replyId = message.id
-            markRead = () => client.conversations.markRead({ id: targetId, messageId: message.id })
-            replyUrl =
-                message.url ??
-                getFullCommsURL({
-                    workspaceId: message.workspaceId,
-                    conversationId: message.conversationId,
-                    messageId: message.id,
-                })
-            const postedValue = message.posted
-            created = postedValue
-                ? typeof postedValue === 'string'
-                    ? new Date(postedValue)
-                    : postedValue
-                : new Date()
-        }
-
-        const markReadError = !markAsRead
-            ? undefined
-            : markRead
-              ? await markReadThroughReply(targetType, targetId, markRead)
-              : 'Comms returned the comment without its position in the thread'
-        const markedAsRead = markAsRead && markReadError === undefined
-
-        const lines: string[] = [
-            `# Reply Posted`,
-            '',
-            `**Target:** ${targetType === 'thread' ? `Thread ${targetId}` : `Conversation ${targetId}`}`,
-            `**Reply ID:** ${replyId}`,
-            `**Created:** ${created.toISOString()}`,
-            ...(threadAction
-                ? [`**Thread state:** ${THREAD_ACTION_STEPS[threadAction].result}`]
-                : []),
-            ...(notifiesNobody ? ['**Notified:** nobody'] : []),
-            ...(markedAsRead ? ['**Marked as read:** yes'] : []),
-            ...(markReadError !== undefined
-                ? [
-                      `**Marked as read:** no (${markReadError}). The reply was posted; use mark-read to mark the ${targetType} read.`,
-                  ]
-                : []),
-            '',
-            '## Content',
-            '',
-            content,
-        ]
-
-        const structuredContent: ReplyStructured = {
-            type: 'reply_result',
-            success: true,
-            targetType,
-            targetId,
-            replyId,
-            content,
-            created: created.toISOString(),
-            replyUrl,
-            ...(targetType === 'thread' && recipients ? { recipients } : {}),
-            ...(groupsToNotify ? { groups: groupsToNotify } : {}),
-            ...(appliedAudience ? { notifyAudience: appliedAudience } : {}),
-            ...(threadAction ? { threadAction } : {}),
-            markedAsRead,
-        }
-
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+    execute(args, client, request?) {
+        return postReply(args, client, request)
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof ReplyOutputSchema.shape>
 
 type ReplyStructured = ReplyOutput
 
-export { reply, type ReplyStructured }
+export { postReply, reply, type ReplyStructured }

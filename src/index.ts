@@ -3,6 +3,7 @@ import { buildLink } from './tools/build-link.js'
 import { createChannel } from './tools/create-channel.js'
 import { createConversation } from './tools/create-conversation.js'
 import { createThread } from './tools/create-thread.js'
+import { deleteDraft } from './tools/delete-draft.js'
 import { deleteObject } from './tools/delete-object.js'
 import { fetchInbox } from './tools/fetch-inbox.js'
 import { getGroups } from './tools/get-groups.js'
@@ -11,6 +12,7 @@ import { getUsers } from './tools/get-users.js'
 import { getWorkspaces } from './tools/get-workspaces.js'
 import { listChannels } from './tools/list-channels.js'
 import { listConversations } from './tools/list-conversations.js'
+import { listDrafts } from './tools/list-drafts.js'
 import { listThreads } from './tools/list-threads.js'
 import { loadConversation } from './tools/load-conversation.js'
 import { loadThread } from './tools/load-thread.js'
@@ -19,7 +21,9 @@ import { markRead } from './tools/mark-read.js'
 import { pin } from './tools/pin.js'
 import { react } from './tools/react.js'
 import { reply } from './tools/reply.js'
+import { saveDraft } from './tools/save-draft.js'
 import { searchContent } from './tools/search-content.js'
+import { sendDraft } from './tools/send-draft.js'
 import { updateChannel } from './tools/update-channel.js'
 import { updateObject } from './tools/update-object.js'
 import { updateUserInfo } from './tools/update-user-info.js'
@@ -47,6 +51,10 @@ const tools = {
     listChannels,
     listConversations,
     listThreads,
+    listDrafts,
+    saveDraft,
+    deleteDraft,
+    sendDraft,
     getGroups,
     getUsers,
     getWorkspaces,
@@ -80,6 +88,10 @@ export {
     listChannels,
     listConversations,
     listThreads,
+    listDrafts,
+    saveDraft,
+    deleteDraft,
+    sendDraft,
     getGroups,
     getUsers,
     getWorkspaces,

@@ -22,6 +22,7 @@ import { buildLink } from '../src/tools/build-link.js'
 import { createChannel } from '../src/tools/create-channel.js'
 import { createConversation } from '../src/tools/create-conversation.js'
 import { createThread } from '../src/tools/create-thread.js'
+import { deleteDraft } from '../src/tools/delete-draft.js'
 import { deleteObject } from '../src/tools/delete-object.js'
 import { fetchInbox } from '../src/tools/fetch-inbox.js'
 import { getGroups } from '../src/tools/get-groups.js'
@@ -30,6 +31,7 @@ import { getUsers } from '../src/tools/get-users.js'
 import { getWorkspaces } from '../src/tools/get-workspaces.js'
 import { listChannels } from '../src/tools/list-channels.js'
 import { listConversations } from '../src/tools/list-conversations.js'
+import { listDrafts } from '../src/tools/list-drafts.js'
 import { listThreads } from '../src/tools/list-threads.js'
 import { loadConversation } from '../src/tools/load-conversation.js'
 import { loadThread } from '../src/tools/load-thread.js'
@@ -38,7 +40,9 @@ import { markRead } from '../src/tools/mark-read.js'
 import { pin } from '../src/tools/pin.js'
 import { react } from '../src/tools/react.js'
 import { reply } from '../src/tools/reply.js'
+import { saveDraft } from '../src/tools/save-draft.js'
 import { searchContent } from '../src/tools/search-content.js'
+import { sendDraft } from '../src/tools/send-draft.js'
 import { updateChannel } from '../src/tools/update-channel.js'
 import { updateObject } from '../src/tools/update-object.js'
 import { updateUserInfo } from '../src/tools/update-user-info.js'
@@ -81,6 +85,10 @@ const tools: Record<string, ExecutableTool> = {
     'list-channels': listChannels,
     'list-conversations': listConversations,
     'list-threads': listThreads,
+    'list-drafts': listDrafts,
+    'save-draft': saveDraft,
+    'delete-draft': deleteDraft,
+    'send-draft': sendDraft,
 }
 
 function printUsage() {
