@@ -157,6 +157,8 @@ small number of calls.
 - **createThread** — Start a new channel thread. Accepts an optional `displayInInbox` boolean (default `false`). When `true`, the thread is unarchived after creation so it appears in the author's Inbox. See also [COMMS_CREATE_THREAD_DISPLAY_IN_INBOX](#environment-variables).
 - **updateObject** / **deleteObject** — Edit or remove a thread, comment, or message
 - **reply** — Reply to a thread or conversation, marking it read for you through the reply (pass `markAsRead: false` to leave it unread). On a thread, an optional `threadAction` (`close` or `reopen`) closes the thread for everyone with the reply, or reopens it. This differs from **markDone**, which only archives the thread in your own inbox
+- **listDrafts** / **saveDraft** / **deleteDraft** — Read, save and delete the user's unsent drafts of thread replies, conversation messages and new threads. A draft is addressed by its target (thread, conversation or new thread), one per target. Drafts are private, show up in the Comms apps, and saving one posts nothing. `saveDraft` creates without a version and never replaces a draft the user already has there; updates and deletes take the version last read and change nothing if the draft moved on
+- **sendDraft** — Post a draft where it belongs, as `createThread` and `reply` would, notifying whoever the user picked in the draft by default. It takes the draft version the user approved, posts nothing if the draft changed since, and Comms discards the draft in the same request
 - **react** — Add a reaction to a thread, comment, conversation, or message
 - **pin** — Pin or unpin a thread comment or a conversation message
 - **markDone** — Mark threads or conversations as read and/or archived

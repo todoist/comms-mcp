@@ -1,0 +1,27 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`save-draft tool > creating > creates a reply draft with base version 0 1`] = `
+"# Draft Saved
+
+**Draft:** reply draft on thread thread-id-1 (targetType thread, targetId thread-id-1)
+**Version:** 1
+**Last edited:** 2024-01-02T00:00:00.000Z
+**Open in Comms:** https://comms.todoist.com/11111/ch/channel-id-1/t/thread-id-1/
+
+My reply
+
+Nothing was posted and no one was notified. The user can finish it in Comms, or you can post it with send-draft once they ask."
+`;
+
+exports[`save-draft tool > updating > sends the version the agent read as the base version 1`] = `
+"# Draft Updated
+
+**Draft:** reply draft on thread thread-id-1 (targetType thread, targetId thread-id-1)
+**Version:** 4
+**Last edited:** 2024-01-02T00:00:00.000Z
+**Open in Comms:** https://comms.todoist.com/11111/ch/channel-id-1/t/thread-id-1/
+
+Agent rewrite
+
+Nothing was posted and no one was notified. The user can finish it in Comms, or you can post it with send-draft once they ask."
+`;

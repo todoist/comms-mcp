@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`send-draft tool > posts a reply draft as a new comment that discards the draft in the same request 1`] = `
+"# Draft Sent
+
+**Draft:** reply draft on thread thread-id-1, version 3. Comms discarded it with the post, unless it was changed again meanwhile.
+
+# Reply Posted
+
+**Target:** Thread thread-id-1
+**Reply ID:** comment-id-1
+**Created:** 2024-01-01T00:00:00.000Z
+**Marked as read:** yes
+
+## Content
+
+Draft reply text"
+`;

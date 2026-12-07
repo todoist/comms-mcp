@@ -4,6 +4,8 @@ import {
     CommentSchema,
     ConversationMessageSchema,
     ConversationSchema,
+    DRAFT_KINDS,
+    GROUP_ID_MARKERS,
     InboxThreadSchema,
     NOTIFY_AUDIENCES,
     SearchResultSchema,
@@ -16,6 +18,7 @@ import {
     WorkspaceUserSchema,
 } from '@todoist/comms-sdk'
 import { z } from 'zod'
+import { DRAFT_TARGET_TYPES } from './drafts.js'
 import { MarkReadItemTypeSchema } from './target-types.js'
 
 // Re-export SDK schemas for direct use
@@ -800,6 +803,65 @@ export const ListThreadsOutputSchema = z.object({
 })
 
 /**
+ * One of the user's unsent drafts, as the draft tools report it.
+ */
+export const DraftOutputFieldsSchema = z.object({
+    /** thread (reply draft), conversation (message draft) or new-thread. */
+    targetType: z.enum(DRAFT_TARGET_TYPES),
+    /** The thread, conversation or future thread id that addresses the draft. */
+    targetId: z.string(),
+    workspaceId: z.number(),
+    channelId: z.string().optional(),
+    title: z.string().optional(),
+    content: z.string(),
+    version: z.number(),
+    recipients: z.union([z.array(z.number()), z.enum(GROUP_ID_MARKERS)]).optional(),
+    groups: z.array(z.string()).optional(),
+    attachmentCount: z.number(),
+    isClosingThread: z.boolean(),
+    edited: z.string(),
+    url: z.string(),
+})
+
+export const ListDraftsOutputSchema = z.object({
+    type: z.literal('list_drafts_result'),
+    workspaceId: z.number(),
+    drafts: z.array(DraftOutputFieldsSchema),
+    totalCount: z.number(),
+})
+
+export const SaveDraftOutputSchema = z.object({
+    type: z.literal('save_draft_result'),
+    success: z.boolean(),
+    operation: z.enum(['create', 'update']),
+    targetType: z.enum(DRAFT_TARGET_TYPES),
+    targetId: z.string(),
+    /** False when the text was empty, so no draft is left. */
+    saved: z.boolean(),
+    /** The version to pass to the next save-draft, delete-draft or send-draft. */
+    version: z.number().optional(),
+    url: z.string().optional(),
+})
+
+export const DeleteDraftOutputSchema = z.object({
+    type: z.literal('delete_draft_result'),
+    success: z.boolean(),
+    targetType: z.enum(DRAFT_TARGET_TYPES),
+    targetId: z.string(),
+})
+
+export const SendDraftOutputSchema = z.object({
+    type: z.literal('send_draft_result'),
+    success: z.boolean(),
+    targetType: z.enum(DRAFT_TARGET_TYPES),
+    targetId: z.string(),
+    kind: z.enum(DRAFT_KINDS),
+    postedId: z.string(),
+    postedUrl: z.string(),
+    content: z.string(),
+})
+
+/**
  * Union of all possible structured outputs for type safety
  */
 export const StructuredOutputSchema = z.union([
@@ -829,6 +891,10 @@ export const StructuredOutputSchema = z.union([
     ListChannelsOutputSchema,
     ListConversationsOutputSchema,
     ListThreadsOutputSchema,
+    ListDraftsOutputSchema,
+    SaveDraftOutputSchema,
+    DeleteDraftOutputSchema,
+    SendDraftOutputSchema,
 ])
 
 /**
@@ -879,3 +945,9 @@ export type ListChannelsOutput = z.infer<typeof ListChannelsOutputSchema>
 export type ListConversationsOutput = z.infer<typeof ListConversationsOutputSchema>
 export type ListThreadsOutput = z.infer<typeof ListThreadsOutputSchema>
 export type StructuredOutput = z.infer<typeof StructuredOutputSchema>
+
+export type DraftOutputFields = z.infer<typeof DraftOutputFieldsSchema>
+export type ListDraftsOutput = z.infer<typeof ListDraftsOutputSchema>
+export type SaveDraftOutput = z.infer<typeof SaveDraftOutputSchema>
+export type DeleteDraftOutput = z.infer<typeof DeleteDraftOutputSchema>
+export type SendDraftOutput = z.infer<typeof SendDraftOutputSchema>
