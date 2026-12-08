@@ -9,7 +9,7 @@ const ArgsSchema = {
     query: z.string().min(1).describe('The search query string.'),
     workspaceId: z.number().describe('The workspace ID to search in.'),
     channelIds: z.array(z.string()).optional().describe('Filter by channel IDs.'),
-    authorIds: z.array(z.number()).max(1).optional().describe('Filter by author user ID.'),
+    authorIds: z.array(z.number()).max(1).optional().describe('One author per call ([123]).'),
     mentionSelf: z.boolean().optional().describe('Filter by mentions of current user.'),
     dateFrom: z.string().optional().describe('From this UTC day (YYYY-MM-DD).'),
     dateTo: z.string().optional().describe('Through this UTC day (YYYY-MM-DD).'),

@@ -19,9 +19,9 @@ import { getMcpServer } from './mcp-server.js'
 // cost is 14,844. Marking deleted comments and messages, which the API keeps in place with "-" as
 // their content, added 40: an optional content and a deleted flag on load-thread's comments and
 // load-conversation's messages, to 14,884. Capping get-mentions' and search-content's authorIds at
-// one, the most the search API filters by, added 10: the fixed cost is 14,894, with the ratchet one
-// token above it.
-const DEFAULT_TOKEN_BUDGET = 14_895
+// one, the most the search API filters by, and saying so with an example added 14: the fixed cost is
+// 14,898, with the ratchet one token above it.
+const DEFAULT_TOKEN_BUDGET = 14_899
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),
