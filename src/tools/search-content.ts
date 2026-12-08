@@ -29,7 +29,7 @@ type SearchContentStructured = SearchContentOutput
 const searchContent = {
     name: ToolNames.SEARCH_CONTENT,
     description:
-        'Search across a workspace for threads, comments, and messages. Supports filtering by channels, authors, dates, and mentions.',
+        'Search across a workspace for threads, comments, and messages. Supports filtering by channels, author, dates, and mentions.',
     parameters: ArgsSchema,
     outputSchema: SearchContentOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
