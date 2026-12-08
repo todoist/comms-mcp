@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { z } from 'zod'
 import { extractTextContent, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { searchContent } from './search-content.js'
@@ -554,5 +555,15 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 ),
             ).rejects.toThrow('Search API error')
         })
+    })
+
+    it('filters by one author at most, as the API does', () => {
+        const schema = z.object(searchContent.parameters)
+        const args = { query: 'launch', workspaceId: TEST_IDS.WORKSPACE_1 }
+
+        expect(schema.safeParse({ ...args, authorIds: [TEST_IDS.USER_1] }).success).toBe(true)
+        expect(
+            schema.safeParse({ ...args, authorIds: [TEST_IDS.USER_1, TEST_IDS.USER_2] }).success,
+        ).toBe(false)
     })
 })

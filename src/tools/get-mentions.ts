@@ -8,7 +8,7 @@ import { ToolNames } from '../utils/tool-names.js'
 const ArgsSchema = {
     workspaceId: z.number().describe('The workspace ID to search in.'),
     channelIds: z.array(z.string()).optional().describe('Filter by channel IDs.'),
-    authorIds: z.array(z.number()).optional().describe('Filter by author user IDs.'),
+    authorIds: z.array(z.number()).max(1).optional().describe('Filter by author user ID.'),
     dateFrom: z.string().optional().describe('Start date for filtering (YYYY-MM-DD).'),
     dateTo: z.string().optional().describe('End date for filtering (YYYY-MM-DD).'),
     limit: z
