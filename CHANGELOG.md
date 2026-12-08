@@ -1,3 +1,13 @@
+## [15.0.0](https://github.com/todoist/comms-mcp/compare/v14.0.0...v15.0.0) (2026-12-08)
+
+### ⚠ BREAKING CHANGES
+
+* **search:** authorIds on get-mentions and search-content takes at most one ID. dateFrom and dateTo must be YYYY-MM-DD and are read as inclusive UTC days.
+
+### Bug Fixes
+
+* **search:** make get-mentions and search-content filters work ([#138](https://github.com/todoist/comms-mcp/issues/138)) ([762267a](https://github.com/todoist/comms-mcp/commit/762267a8cd59523e168787b4382d95de889d3739))
+
 ## [14.0.0](https://github.com/todoist/comms-mcp/compare/v13.1.3...v14.0.0) (2026-12-04)
 
 ### ⚠ BREAKING CHANGES
