@@ -1,5 +1,6 @@
-import type { CommsApi } from '@todoist/comms-sdk'
+import { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { z } from 'zod'
 import { extractTextContent, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getMentions } from './get-mentions.js'
@@ -372,5 +373,51 @@ describe(`${GET_MENTIONS} tool`, () => {
                 mockCommsApi,
             ),
         ).rejects.toThrow('Search API error')
+    })
+
+    it('filters by one author at most, as the API does', () => {
+        const schema = z.object(getMentions.parameters)
+        const args = { workspaceId: TEST_IDS.WORKSPACE_1 }
+
+        expect(schema.safeParse({ ...args, authorIds: [TEST_IDS.USER_1] }).success).toBe(true)
+        expect(
+            schema.safeParse({ ...args, authorIds: [TEST_IDS.USER_1, TEST_IDS.USER_2] }).success,
+        ).toBe(false)
+    })
+
+    it('sends the author and whole UTC days in the form the search API filters by', async () => {
+        const requests: URL[] = []
+        const api = new CommsApi('test-token', {
+            customFetch: async (url) => {
+                requests.push(new URL(url))
+                const body = { items: [], has_more: false }
+                return {
+                    ok: true,
+                    status: 200,
+                    statusText: 'OK',
+                    headers: {},
+                    text: async () => JSON.stringify(body),
+                    json: async () => body,
+                }
+            },
+        })
+
+        await getMentions.execute(
+            {
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                authorIds: [TEST_IDS.USER_1],
+                dateFrom: '2026-12-01',
+                dateTo: '2026-12-01',
+                limit: 50,
+            },
+            api,
+        )
+
+        expect(Object.fromEntries(requests[0]?.searchParams ?? [])).toMatchObject({
+            mention_self: 'true',
+            from_user_id: String(TEST_IDS.USER_1),
+            after_ts: String(Date.UTC(2026, 11, 1) / 1000),
+            before_ts: String(Date.UTC(2026, 11, 2) / 1000 - 1),
+        })
     })
 })
