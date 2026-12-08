@@ -12,7 +12,7 @@ description: Find Comms discussions and summarise them, either what happened in 
 
 ## 1. Pin down the scope
 
-1. **user-info** for the user's timezone, to turn "this week" or "since Monday" into dates.
+1. **user-info** for the user's timezone, to turn "this week" or "since Monday" into dates. Search dates are UTC days: pass the UTC days the period falls in, and drop hits outside it.
 2. **get-workspaces** for the workspace ID. **list-channels**, **list-threads** and **search-content** each work on one workspace and need its ID. When the user is in several and has not said which, ask, or for a topic search run each step below once per workspace.
 3. **list-channels** for the ID of a channel the user names.
 

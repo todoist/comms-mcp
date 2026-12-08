@@ -11,8 +11,8 @@ const ArgsSchema = {
     channelIds: z.array(z.string()).optional().describe('Filter by channel IDs.'),
     authorIds: z.array(z.number()).max(1).optional().describe('Filter by author user ID.'),
     mentionSelf: z.boolean().optional().describe('Filter by mentions of current user.'),
-    dateFrom: z.string().optional().describe('Start date for filtering (YYYY-MM-DD).'),
-    dateTo: z.string().optional().describe('End date for filtering (YYYY-MM-DD).'),
+    dateFrom: z.string().optional().describe('From this UTC day (YYYY-MM-DD).'),
+    dateTo: z.string().optional().describe('Through this UTC day (YYYY-MM-DD).'),
     limit: z
         .number()
         .int()
