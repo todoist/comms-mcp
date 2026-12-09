@@ -5,7 +5,6 @@ import {
     createMockChannel,
     createMockThread,
     extractStructuredContent,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -27,6 +26,9 @@ const mockCommsApi = vi.mocked(
 )
 
 const { CREATE_THREAD } = ToolNames
+
+const NOT_IN_INBOX_NOTE =
+    'Threads you create do not appear in your own Inbox by default — only recipients see them there. Find the thread in the channel view or via its URL.'
 
 describe(`${CREATE_THREAD} tool`, () => {
     beforeEach(() => {
@@ -60,8 +62,6 @@ describe(`${CREATE_THREAD} tool`, () => {
             })
             expect(mockCommsApi.inbox.unarchiveThread).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -75,6 +75,8 @@ describe(`${CREATE_THREAD} tool`, () => {
                     threadUrl: expect.stringContaining('comms.todoist.com'),
                 }),
             )
+            // The author does not see their own new thread in the Inbox.
+            expect(structuredContent.notes).toEqual([NOT_IN_INBOX_NOTE])
         })
 
         it('should create a thread with recipients', async () => {
@@ -102,8 +104,6 @@ describe(`${CREATE_THREAD} tool`, () => {
                 groups: undefined,
             })
             expect(mockCommsApi.inbox.unarchiveThread).not.toHaveBeenCalled()
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.recipients).toEqual([TEST_IDS.USER_1, TEST_IDS.USER_2])
@@ -229,7 +229,7 @@ describe(`${CREATE_THREAD} tool`, () => {
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.notifyAudience).toBe('channel')
-            expect(extractTextContent(result)).toContain('Everyone in channel')
+            expect(structuredContent.notes).toEqual([NOT_IN_INBOX_NOTE])
         })
 
         it('should forward notifyAudience alongside explicit recipients', async () => {
@@ -288,7 +288,10 @@ describe(`${CREATE_THREAD} tool`, () => {
             // reported as an applied audience in the structured output.
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).not.toHaveProperty('notifyAudience')
-            expect(extractTextContent(result)).toContain('no effect at thread creation')
+            expect(structuredContent.notes).toEqual([
+                "notifyAudience 'thread' had no effect: a new thread has no one who has interacted yet.",
+                NOT_IN_INBOX_NOTE,
+            ])
         })
 
         it('should omit notifyAudience from output when not provided', async () => {
@@ -330,7 +333,8 @@ describe(`${CREATE_THREAD} tool`, () => {
             )
 
             expect(mockCommsApi.inbox.unarchiveThread).toHaveBeenCalledWith(mockThread.id)
-            expect(extractTextContent(result)).toMatchSnapshot()
+            // The thread is in the author's Inbox, so there is nothing to warn about.
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
         })
 
         it('should unarchive the thread when COMMS_CREATE_THREAD_DISPLAY_IN_INBOX env var is set', async () => {
@@ -353,7 +357,8 @@ describe(`${CREATE_THREAD} tool`, () => {
             )
 
             expect(mockCommsApi.inbox.unarchiveThread).toHaveBeenCalledWith(mockThread.id)
-            expect(extractTextContent(result)).toMatchSnapshot()
+            // The thread is in the author's Inbox, so there is nothing to warn about.
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
         })
 
         it('should not unarchive when displayInInbox is false even if env var is set', async () => {
@@ -403,9 +408,8 @@ describe(`${CREATE_THREAD} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.success).toBe(true)
             expect(structuredContent.threadId).toBe(mockThread.id)
-            // Note must not falsely claim the thread is in the Inbox when unarchive failed.
-            expect(extractTextContent(result)).toContain('do not appear in your own Inbox')
-            expect(extractTextContent(result)).not.toContain('Thread is in your Inbox')
+            // Unarchiving failed, so the thread is not in the author's Inbox.
+            expect(structuredContent.notes).toEqual([NOT_IN_INBOX_NOTE])
 
             consoleErrorSpy.mockRestore()
         })

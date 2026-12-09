@@ -27,7 +27,7 @@ async function generateChannelsList(
     client: CommsApi,
     workspaceId: number,
     includeArchived: boolean,
-): Promise<{ textContent: string; structuredContent: ListChannelsStructured }> {
+): Promise<ListChannelsStructured> {
     // By default only fetch active channels; optionally include archived ones too
     let channels: Channel[]
     if (includeArchived) {
@@ -41,15 +41,7 @@ async function generateChannelsList(
     }
 
     if (channels.length === 0) {
-        return {
-            textContent: '# Channels\n\nNo channels found.',
-            structuredContent: {
-                type: 'list_channels',
-                workspaceId,
-                channels: [],
-                totalChannels: 0,
-            },
-        }
+        return { type: 'list_channels', workspaceId, channels: [], totalChannels: 0 }
     }
 
     // Collect unique creator IDs and fetch their names
@@ -58,8 +50,8 @@ async function generateChannelsList(
         creatorIds.add(channel.creator)
     }
 
-    // A deleted/inaccessible creator doesn't fail the whole list — the fallback
-    // path (creator ID without a name) is exercised by the text output.
+    // A deleted/inaccessible creator doesn't fail the whole list: the channel
+    // keeps its creatorId and goes without a creatorName.
     const users = await resolveUsersWithLog(
         client,
         ToolNames.LIST_CHANNELS,
@@ -72,34 +64,6 @@ async function generateChannelsList(
         creatorLookup[id] = user.fullName
     }
 
-    const lines: string[] = ['# Channels', '']
-    lines.push(
-        `Found ${channels.length} channel${channels.length === 1 ? '' : 's'} in workspace ${workspaceId}:`,
-        '',
-    )
-
-    for (const channel of channels) {
-        const creatorName = creatorLookup[channel.creator]
-        const channelData = getChannelListData(channel, creatorName)
-
-        lines.push(`## [${channelData.name}](${channelData.channelUrl})`)
-        lines.push(`**ID:** ${channel.id}`)
-        lines.push(`**Public:** ${channelData.public ? 'Yes' : 'No'}`)
-        lines.push(`**Archived:** ${channelData.archived ? 'Yes' : 'No'}`)
-        lines.push(
-            `**Creator:** ${creatorName ? `${creatorName} (${channel.creator})` : channel.creator}`,
-        )
-        lines.push(`**Created:** ${channelData.created}`)
-
-        if (channelData.description != null) {
-            lines.push(`**Description:** ${channelData.description}`)
-        }
-
-        lines.push('')
-    }
-
-    const textContent = lines.join('\n')
-
     const structuredContent: ListChannelsStructured = {
         type: 'list_channels',
         workspaceId,
@@ -109,7 +73,7 @@ async function generateChannelsList(
         totalChannels: channels.length,
     }
 
-    return { textContent, structuredContent }
+    return structuredContent
 }
 
 const listChannels = {
@@ -121,11 +85,8 @@ const listChannels = {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
         const { workspaceId, includeArchived = false } = args
-        const result = await generateChannelsList(client, workspaceId, includeArchived)
-
         return {
-            textContent: result.textContent,
-            structuredContent: result.structuredContent,
+            structuredContent: await generateChannelsList(client, workspaceId, includeArchived),
         }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof ListChannelsOutputSchema.shape>

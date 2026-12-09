@@ -141,20 +141,17 @@ const fetchInbox = {
         const { workspaceId, sinceDate, untilDate, limit, onlyUnread } = args
         const archiveFilter = args.archiveFilter ?? 'active'
 
-        // Call all 4 endpoints in parallel for complete inbox picture
-        const [inboxThreads, unreadCount, unreadThreadsData, unreadConversationsData] =
-            await Promise.all([
-                client.inbox.getInbox({
-                    workspaceId,
-                    newerThan: sinceDate ? new Date(sinceDate) : undefined,
-                    olderThan: untilDate ? new Date(untilDate) : undefined,
-                    limit,
-                    archiveFilter,
-                }),
-                client.inbox.getCount(workspaceId),
-                client.threads.getUnread(workspaceId),
-                client.conversations.getUnread(workspaceId),
-            ])
+        const [inboxThreads, unreadThreadsData, unreadConversationsData] = await Promise.all([
+            client.inbox.getInbox({
+                workspaceId,
+                newerThan: sinceDate ? new Date(sinceDate) : undefined,
+                olderThan: untilDate ? new Date(untilDate) : undefined,
+                limit,
+                archiveFilter,
+            }),
+            client.threads.getUnread(workspaceId),
+            client.conversations.getUnread(workspaceId),
+        ])
 
         // Filter by unread if requested
         const unreadThreadById = new Map(unreadThreadsData.data.map((ut) => [ut.threadId, ut]))
@@ -193,24 +190,6 @@ const fetchInbox = {
             }))
         }
 
-        // Build text content
-        const lines: string[] = [
-            `# Inbox for Workspace ${workspaceId}`,
-            '',
-            `**Total Threads:** ${threads.length}`,
-            `**Unread Threads:** ${unreadThreads.length}`,
-        ]
-
-        // Only add conversation counts if there are unread conversations
-        if (conversationsWithDetails.length > 0) {
-            lines.push(`**Total Conversations:** ${conversationsWithDetails.length}`)
-            lines.push(`**Unread Conversations:** ${conversationsWithDetails.length}`)
-        }
-
-        lines.push('')
-        lines.push(`## Threads (${threads.length})`)
-        lines.push('')
-
         // Dedupe channel IDs so we hit `channels.getChannel` once per channel
         // even when the inbox page is dominated by threads from the same channel.
         // `limitedAll` caps the burst on a large inbox page.
@@ -228,55 +207,6 @@ const fetchInbox = {
             if (channel) acc[channel.id] = channel
             return acc
         }, {})
-
-        if (threads.length === 0) {
-            lines.push('_No threads in inbox_')
-            lines.push('')
-        } else {
-            for (const thread of threads) {
-                const channel = channelInfo[thread.channelId]
-                const channelDetails = !channel ? `(Channel ${thread.channelId})` : ''
-                if (channel) {
-                    thread.title = `[${channel.name}] ${thread.title}`
-                }
-                const archivedBadge = thread.isArchived ? ' [archived]' : ''
-                const closedBadge = thread.closed ? ' [closed]' : ''
-                const unreadBadge = thread.isUnread ? ' [unread]' : ''
-                const starBadge = thread.isSaved ? ' [saved]' : ''
-                lines.push(
-                    `- ${thread.title}${archivedBadge}${closedBadge}${unreadBadge}${starBadge}${channelDetails} (ID: ${thread.id})`,
-                )
-            }
-            lines.push('')
-        }
-
-        // Add conversations section only if there are unread conversations
-        if (conversationsWithDetails.length > 0) {
-            lines.push(`## Conversations (${conversationsWithDetails.length})`)
-            lines.push('')
-
-            for (const convDetail of conversationsWithDetails) {
-                const { conversation, participants } = convDetail
-                // Build a human-readable title from participant names
-                const participantNames = participants.map((p) => p.fullName)
-                const conversationTitle =
-                    conversation.title || describeConversation(participantNames, conversation.id)
-                const unreadBadge = convDetail.isUnread ? ' [unread]' : ''
-
-                lines.push(`- ${conversationTitle}${unreadBadge} (ID: ${conversation.id})`)
-            }
-            lines.push('')
-        }
-
-        if (unreadCount > 0 || conversationsWithDetails.length > 0) {
-            lines.push('## Next Steps')
-            lines.push('')
-            lines.push('- Use `load-thread` to read specific threads with their comments')
-            lines.push(
-                '- Use `load-conversation` to read specific conversations with their messages',
-            )
-            lines.push('- Use `mark-done` to mark items as read and archive them')
-        }
 
         const structuredContent: FetchInboxStructured = {
             type: 'inbox_data',
@@ -323,10 +253,7 @@ const fetchInbox = {
             totalConversations: conversationsWithDetails.length,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof FetchInboxOutputSchema.shape>
 

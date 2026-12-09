@@ -1,27 +1,12 @@
 import type { User } from '@todoist/comms-sdk'
 import type { UserInfoOutput } from '../utils/output-schemas.js'
-import { describeStatus, toStatusOutput } from '../utils/user-status.js'
+import { toStatusOutput } from '../utils/user-status.js'
 
 type UserInfoStructured = Record<string, unknown> & UserInfoOutput
 
 /** The user-info result for a user, shared with update-user-info so both report the same way. */
-function buildUserInfoResult(user: User): {
-    textContent: string
-    structuredContent: UserInfoStructured
-} {
+function buildUserInfoResult(user: User): { structuredContent: UserInfoStructured } {
     const status = user.status ? toStatusOutput(user.status) : undefined
-
-    const lines: string[] = [
-        '# User Information',
-        '',
-        `**User ID:** ${user.id}`,
-        `**Name:** ${user.fullName}`,
-        `**Short Name:** ${user.shortName}`,
-        `**Email:** ${user.email}`,
-        `**Timezone:** ${user.timezone}`,
-        `**Language:** ${user.lang}`,
-        ...describeStatus(status),
-    ]
 
     const structuredContent: UserInfoStructured = {
         type: 'user_info',
@@ -34,7 +19,7 @@ function buildUserInfoResult(user: User): {
         ...(status ? { status } : {}),
     }
 
-    return { textContent: lines.join('\n'), structuredContent }
+    return { structuredContent }
 }
 
 export { buildUserInfoResult, type UserInfoStructured }

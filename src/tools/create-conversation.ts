@@ -58,20 +58,6 @@ const createConversation = {
 
         const created = message.posted.toISOString()
 
-        const lines: string[] = [
-            `# Conversation Started`,
-            '',
-            `**Conversation ID:** ${conversation.id}`,
-            `**Message ID:** ${message.id}`,
-            `**Participants:** ${conversation.userIds.join(', ')}`,
-            `**Created:** ${created}`,
-            `**URL:** ${conversationUrl}`,
-            '',
-            '## Message',
-            '',
-            content,
-        ]
-
         const structuredContent: CreateConversationOutput = {
             type: 'create_conversation_result',
             success: true,
@@ -86,10 +72,7 @@ const createConversation = {
             messageUrl,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof CreateConversationOutputSchema.shape>
 

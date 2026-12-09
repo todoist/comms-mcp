@@ -1,11 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import {
-    createMockChannel,
-    extractStructuredContent,
-    extractTextContent,
-    TEST_IDS,
-} from '../utils/test-helpers.js'
+import { createMockChannel, extractStructuredContent, TEST_IDS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { createChannel } from './create-channel.js'
 
@@ -52,10 +47,6 @@ describe(`${CREATE_CHANNEL} tool`, () => {
             public: false,
             userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
         })
-
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain('# Channel Created')
-        expect(textContent).toContain('**Name:** Engineering')
 
         expect(extractStructuredContent(result)).toEqual({
             type: 'create_channel_result',

@@ -1,11 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import {
-    createMockConversation,
-    createMockThread,
-    extractTextContent,
-    TEST_IDS,
-} from '../utils/test-helpers.js'
+import { createMockConversation, createMockThread, TEST_IDS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { markDone } from './mark-done.js'
 
@@ -72,9 +67,8 @@ describe(`${MARK_DONE} tool`, () => {
             expect(mockCommsApi.threads.markRead).toHaveBeenCalledTimes(3)
             expect(mockCommsApi.inbox.archiveThread).toHaveBeenCalledTimes(3)
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
+            expect(structuredContent.notes).toBeUndefined()
             expect(structuredContent).toEqual(
                 expect.objectContaining({
                     type: 'mark_done_result',
@@ -116,7 +110,13 @@ describe(`${MARK_DONE} tool`, () => {
             })
             expect(mockCommsApi.inbox.archiveThread).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    completed: [TEST_IDS.THREAD_1],
+                    failed: [],
+                    operations: { markRead: true, archive: false, clearUnread: false },
+                }),
+            )
         })
 
         it('falls back to commentCount - 1 when the thread record has no lastObjIndex', async () => {
@@ -171,7 +171,13 @@ describe(`${MARK_DONE} tool`, () => {
             expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
             expect(mockCommsApi.inbox.archiveThread).toHaveBeenCalledTimes(1)
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    completed: [TEST_IDS.THREAD_1],
+                    failed: [],
+                    operations: { markRead: false, archive: true, clearUnread: false },
+                }),
+            )
         })
 
         it('should handle partial failures gracefully', async () => {
@@ -193,8 +199,6 @@ describe(`${MARK_DONE} tool`, () => {
                 },
                 mockCommsApi,
             )
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -242,9 +246,6 @@ describe(`${MARK_DONE} tool`, () => {
             // markRead failed.
             expect(mockCommsApi.inbox.archiveThread).toHaveBeenCalledTimes(3)
 
-            // Pin the `## Warnings` text section and summary line the LLM sees.
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -262,6 +263,10 @@ describe(`${MARK_DONE} tool`, () => {
                     failureCount: 0,
                 }),
             )
+            // fetch-inbox hides archived threads by default, so the model is told where to find them.
+            expect(structuredContent.notes).toEqual([
+                'Threads in warnings were archived but are still unread. fetch-inbox hides archived threads unless archiveFilter is "all" or "archived".',
+            ])
         })
 
         it('should handle all threads failing', async () => {
@@ -279,8 +284,6 @@ describe(`${MARK_DONE} tool`, () => {
                 },
                 mockCommsApi,
             )
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -315,8 +318,6 @@ describe(`${MARK_DONE} tool`, () => {
             })
             expect(mockCommsApi.conversations.archiveConversation).toHaveBeenCalledTimes(2)
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -345,7 +346,19 @@ describe(`${MARK_DONE} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    completed: [],
+                    failed: [
+                        {
+                            item: TEST_IDS.CONVERSATION_1,
+                            error: 'markRead: Conversation not found',
+                            opErrors: [{ op: 'markRead', error: 'Conversation not found' }],
+                        },
+                    ],
+                    failureCount: 1,
+                }),
+            )
         })
 
         it('marks conversation as failed when the archive operation fails', async () => {
@@ -425,6 +438,8 @@ describe(`${MARK_DONE} tool`, () => {
                     failureCount: 0,
                 }),
             )
+            // The archived-but-unread note is about fetch-inbox's thread view only.
+            expect(structuredContent.notes).toBeUndefined()
         })
     })
 
@@ -447,8 +462,6 @@ describe(`${MARK_DONE} tool`, () => {
             expect(mockCommsApi.inbox.archiveAll).toHaveBeenCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -528,7 +541,13 @@ describe(`${MARK_DONE} tool`, () => {
             })
             expect(mockCommsApi.inbox.archiveAll).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    mode: 'bulk',
+                    selectors: { workspaceId: undefined, channelId: TEST_IDS.CHANNEL_1 },
+                    operations: { markRead: true, archive: false, clearUnread: false },
+                }),
+            )
         })
 
         it('scopes archive to a channel when workspaceId + channelId are both provided', async () => {
@@ -565,10 +584,6 @@ describe(`${MARK_DONE} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
                 channelId: TEST_IDS.CHANNEL_1,
             })
-
-            const text = extractTextContent(result)
-            expect(text).toContain(`**Workspace ID:** ${TEST_IDS.WORKSPACE_1}`)
-            expect(text).toContain(`**Channel ID:** ${TEST_IDS.CHANNEL_1}`)
         })
 
         it('should clear all unread markers in a workspace', async () => {
@@ -587,7 +602,13 @@ describe(`${MARK_DONE} tool`, () => {
             expect(mockCommsApi.threads.markAllRead).not.toHaveBeenCalled()
             expect(mockCommsApi.inbox.archiveAll).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    mode: 'bulk',
+                    selectors: { workspaceId: TEST_IDS.WORKSPACE_1, channelId: undefined },
+                    operations: { markRead: true, archive: true, clearUnread: true },
+                }),
+            )
         })
 
         it('should mark all as read without archiving in workspace', async () => {
@@ -607,7 +628,12 @@ describe(`${MARK_DONE} tool`, () => {
             })
             expect(mockCommsApi.inbox.archiveAll).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    mode: 'bulk',
+                    operations: { markRead: true, archive: false, clearUnread: false },
+                }),
+            )
         })
 
         it('should archive all without marking as read in workspace', async () => {
@@ -627,7 +653,12 @@ describe(`${MARK_DONE} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    mode: 'bulk',
+                    operations: { markRead: false, archive: true, clearUnread: false },
+                }),
+            )
         })
 
         it('should throw error if bulk operations used with conversations', async () => {
@@ -683,47 +714,6 @@ describe(`${MARK_DONE} tool`, () => {
                     mockCommsApi,
                 ),
             ).rejects.toThrow('Must provide either ids, workspaceId, or channelId')
-        })
-    })
-
-    describe('next steps logic validation', () => {
-        it('should suggest fetch-inbox when all threads complete successfully', async () => {
-            const result = await markDone.execute(
-                {
-                    type: 'thread',
-                    ids: [TEST_IDS.THREAD_1, TEST_IDS.THREAD_2],
-                    markRead: true,
-                    archive: true,
-                },
-                mockCommsApi,
-            )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('fetch-inbox')
-        })
-
-        it('should suggest reviewing failures when mixed results', async () => {
-            mockCommsApi.inbox.archiveThread.mockImplementation(async (id: string) => {
-                if (id === TEST_IDS.THREAD_2) {
-                    throw new Error('Thread not found')
-                }
-                return undefined
-            })
-
-            const result = await markDone.execute(
-                {
-                    type: 'thread',
-                    ids: [TEST_IDS.THREAD_1, TEST_IDS.THREAD_2],
-                    markRead: true,
-                    archive: true,
-                },
-                mockCommsApi,
-            )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Review failed items and retry if needed')
         })
     })
 

@@ -1,10 +1,9 @@
 import { getFullCommsURL } from '@todoist/comms-sdk'
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
-import { formatAttachmentsLine, normalizeAttachments } from '../utils/attachments.js'
-import { UNKNOWN_USER } from '../utils/constants.js'
+import { normalizeAttachments } from '../utils/attachments.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
-import { contentFields, deletedMarker, entryBody } from '../utils/deleted.js'
+import { contentFields } from '../utils/deleted.js'
 import {
     LoadConversationOutputSchema,
     type OutputAttachment,
@@ -12,7 +11,6 @@ import {
 } from '../utils/output-schemas.js'
 import {
     fetchSessionUserId,
-    formatReactionsLine,
     normalizeReactions,
     otherReactorIds,
     toOutputReactions,
@@ -54,6 +52,7 @@ type LoadConversationStructured = {
         id: string
         workspaceId: number
         userIds: number[]
+        participantNames?: string[]
         archived: boolean
         lastActive: string
         title?: string
@@ -110,12 +109,8 @@ const loadConversation = {
             messages.map((m) => [m.id, normalizeReactions(m.reactions)]),
         )
 
-        // A pinner may have left the chat since, so they're looked up as well. Reactors
-        // outside this set are looked up on their own, below.
+        // Reactors outside the participants are looked up on their own, below.
         const userIds = new Set(conversation.userIds)
-        for (const message of messages) {
-            if (message.pinnedBy) userIds.add(message.pinnedBy)
-        }
         const reactorIds = otherReactorIds(reactionsByMessage.values(), userIds)
         const hasReactions = [...reactionsByMessage.values()].some((r) => r.length > 0)
         // A participant that cannot be resolved is dropped rather than failing the
@@ -141,33 +136,7 @@ const loadConversation = {
         ])
         const userInfo = new Map([...participants, ...reactors])
 
-        // Build text content
-        const lines: string[] = [
-            `# Conversation ${conversationId}`,
-            '',
-            `**Conversation ID:** ${conversation.id}`,
-            ...(conversation.title ? [`**Title:** ${conversation.title}`] : []),
-            `**Workspace ID:** ${conversation.workspaceId}`,
-            `**Archived:** ${conversation.archived ? 'Yes' : 'No'}`,
-            `**Last Active:** ${conversation.lastActive.toISOString()}`,
-            '',
-        ]
-
-        if (includeParticipants) {
-            lines.push('## Participants')
-            lines.push('')
-            lines.push(
-                conversation.userIds
-                    .map((id) => userInfo.get(id)?.fullName ?? UNKNOWN_USER)
-                    .join(', '),
-            )
-            lines.push('')
-        }
-
-        lines.push(`## ${pinnedOnly ? 'Pinned messages' : 'Messages'} (${messages.length})`)
-        lines.push('')
-
-        // Normalised once per message, for both the text and the structured content.
+        // Normalised once per message.
         const attachmentsByMessage = new Map(
             messages.map((m) => [m.id, normalizeAttachments(m.attachments)]),
         )
@@ -182,34 +151,6 @@ const loadConversation = {
             ]),
         )
 
-        for (const message of messages) {
-            const messageDate = message.posted.toISOString()
-            const pinned =
-                message.pinnedDate && message.pinnedBy
-                    ? ` | **Pinned:** ${message.pinnedDate.toISOString()} by ${userInfo.get(message.pinnedBy)?.fullName ?? UNKNOWN_USER}`
-                    : ''
-            lines.push(`### Message ${message.id}${deletedMarker(message)}`)
-            lines.push(
-                `**Creator:** ${userInfo.get(message.creator)?.fullName ?? UNKNOWN_USER} | **Posted:** ${messageDate}${pinned}`,
-            )
-            lines.push('')
-            lines.push(entryBody(message, 'message'))
-            const attachmentsLine = formatAttachmentsLine(attachmentsByMessage.get(message.id))
-            if (attachmentsLine) {
-                lines.push('')
-                lines.push(attachmentsLine)
-            }
-            const reactionsLine = formatReactionsLine(
-                outputReactionsByMessage.get(message.id) ?? [],
-                sessionUserId,
-            )
-            if (reactionsLine) {
-                lines.push('')
-                lines.push(reactionsLine)
-            }
-            lines.push('')
-        }
-
         const structuredContent: LoadConversationStructured = {
             type: 'conversation_data',
             conversation: {
@@ -217,6 +158,11 @@ const loadConversation = {
                 title: conversation.title ?? undefined,
                 workspaceId: conversation.workspaceId,
                 userIds: includeParticipants ? conversation.userIds : [],
+                participantNames: includeParticipants
+                    ? conversation.userIds
+                          .map((id) => userInfo.get(id)?.fullName)
+                          .filter((name): name is string => name !== undefined)
+                    : undefined,
                 archived: conversation.archived,
                 lastActive: conversation.lastActive.toISOString(),
                 conversationUrl:
@@ -248,10 +194,7 @@ const loadConversation = {
             totalMessages: conversation.messageCount ?? 0,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof LoadConversationOutputSchema.shape>
 

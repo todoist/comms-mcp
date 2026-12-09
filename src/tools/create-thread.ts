@@ -109,10 +109,6 @@ const createThread = {
                 threadId: thread.id,
             })
 
-        const inboxNote = displayedInInbox
-            ? '> Thread is in your Inbox (auto-unarchived after creation).'
-            : '> Note: Threads you create do not appear in your own Inbox by default — only recipients see them there. Find the thread in the channel view or via its URL.'
-
         // Only 'channel' takes effect at thread creation. 'thread' (everyone who
         // has interacted) is discarded by the backend — a new thread has no
         // interactions yet — so it never becomes an applied audience here. Report
@@ -120,29 +116,17 @@ const createThread = {
         // an audience was notified when it wasn't.
         const appliedAudience = notifyAudience === 'channel' ? notifyAudience : undefined
 
-        const audienceNote =
-            notifyAudience === 'channel'
-                ? 'Everyone in channel'
-                : notifyAudience === 'thread'
-                  ? 'Everyone who has interacted (no effect at thread creation)'
-                  : undefined
-
-        const lines: string[] = [
-            `# Thread Created`,
-            '',
-            `**Title:** ${thread.title}`,
-            `**Thread ID:** ${thread.id}`,
-            `**Channel ID:** ${thread.channelId}`,
-            `**Created:** ${created.toISOString()}`,
-            `**URL:** ${threadUrl}`,
-            ...(audienceNote ? [`**Notified:** ${audienceNote}`] : []),
-            '',
-            '## Content',
-            '',
-            thread.content,
-            '',
-            inboxNote,
-        ]
+        const notes: string[] = []
+        if (notifyAudience === 'thread') {
+            notes.push(
+                "notifyAudience 'thread' had no effect: a new thread has no one who has interacted yet.",
+            )
+        }
+        if (!displayedInInbox) {
+            notes.push(
+                'Threads you create do not appear in your own Inbox by default — only recipients see them there. Find the thread in the channel view or via its URL.',
+            )
+        }
 
         const structuredContent: CreateThreadOutput = {
             type: 'create_thread_result',
@@ -158,12 +142,10 @@ const createThread = {
             ...(recipients ? { recipients } : {}),
             ...(groups ? { groups } : {}),
             ...(appliedAudience ? { notifyAudience: appliedAudience } : {}),
+            ...(notes.length > 0 ? { notes } : {}),
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof CreateThreadOutputSchema.shape>
 

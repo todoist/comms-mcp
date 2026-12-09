@@ -54,7 +54,7 @@ Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) a
 
 ## Adding a New Tool
 
-A tool's `execute` returns `{ textContent, structuredContent }`. Registration, result shaping, null stripping and the schema contract suites come from `@todoist/mcp-core` (see [Shared behaviour belongs in mcp-core](#shared-behaviour-belongs-in-mcp-core)).
+A tool's `execute` returns `{ structuredContent }`: structured data only, no prose summary. Registration mirrors it as JSON text for clients that read only `content`. Put a warning or caveat the model must act on in an optional `notes` array (`NotesSchema` in `src/utils/output-schemas.ts`), and leave it out when there is nothing to say. Registration, result shaping, null stripping and the schema contract suites come from `@todoist/mcp-core` (see [Shared behaviour belongs in mcp-core](#shared-behaviour-belongs-in-mcp-core)).
 
 When adding a new tool, it must be registered in **all** of these locations:
 

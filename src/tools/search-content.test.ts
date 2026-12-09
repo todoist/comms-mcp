@@ -1,7 +1,7 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
 import { z } from 'zod'
-import { extractTextContent, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
+import { TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { searchContent } from './search-content.js'
 
@@ -113,8 +113,6 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -218,8 +216,14 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 limit: 25,
                 cursor: undefined,
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent.results).toEqual([
+                expect.objectContaining({
+                    threadId: TEST_IDS.THREAD_1,
+                    content: 'Filtered result',
+                    creatorName: 'Test User 1',
+                    channelName: 'Test Channel',
+                }),
+            ])
         })
 
         it('should handle pagination', async () => {
@@ -266,8 +270,6 @@ describe(`${SEARCH_CONTENT} tool`, () => {
             const { structuredContent } = result
             expect(structuredContent?.hasMore).toBe(true)
             expect(structuredContent?.cursor).toBe('next-cursor-123')
-
-            expect(extractTextContent(result)).toContain('More results available')
         })
     })
 
@@ -312,9 +314,6 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`**Thread:** ${TEST_IDS.THREAD_1} [closed]`)
-            expect(textContent).toContain(`**Thread:** ${TEST_IDS.THREAD_2}\n`)
             const results = result.structuredContent?.results ?? []
             expect(results.map((r) => (r.type === 'thread' ? r.isClosed : null))).toEqual([
                 true,
@@ -534,9 +533,10 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('No results found')
-            expect(textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({ results: [], totalResults: 0, hasMore: false }),
+            )
+            expect(mockCommsApi.workspaceUsers.getUsersByIds).not.toHaveBeenCalled()
         })
     })
 

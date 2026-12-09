@@ -4,7 +4,6 @@ import { UserInfoOutputSchema } from '../utils/output-schemas.js'
 import {
     createMockUser,
     extractStructuredContent,
-    extractTextContent,
     TEST_ERRORS,
     TEST_IDS,
 } from '../utils/test-helpers.js'
@@ -37,27 +36,15 @@ describe(`${USER_INFO} tool`, () => {
 
         expect(mockCommsApi.users.getSessionUser).toHaveBeenCalledWith()
 
-        // Test text content contains expected information
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain(`User ID:** ${TEST_IDS.USER_1}`)
-        expect(textContent).toContain('Test User')
-        expect(textContent).toContain('test@example.com')
-        expect(textContent).toContain('UTC')
-        expect(textContent).toContain('**Language:** en')
-
-        // Test structured content
-        const structuredContent = extractStructuredContent(result)
-        expect(structuredContent).toEqual(
-            expect.objectContaining({
-                type: 'user_info',
-                userId: TEST_IDS.USER_1,
-                email: 'test@example.com',
-                name: 'Test User',
-                shortName: 'Test',
-                timezone: 'UTC',
-                lang: 'en',
-            }),
-        )
+        expect(extractStructuredContent(result)).toEqual({
+            type: 'user_info',
+            userId: TEST_IDS.USER_1,
+            email: 'test@example.com',
+            name: 'Test User',
+            shortName: 'Test',
+            timezone: 'UTC',
+            lang: 'en',
+        })
     })
 
     it('should handle different timezones', async () => {
@@ -68,9 +55,6 @@ describe(`${USER_INFO} tool`, () => {
         mockCommsApi.users.getSessionUser.mockResolvedValue(mockUser)
 
         const result = await userInfo.execute({}, mockCommsApi)
-
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain('America/New_York')
 
         const structuredContent = extractStructuredContent(result)
         expect(structuredContent.timezone).toBe('America/New_York')
@@ -90,9 +74,6 @@ describe(`${USER_INFO} tool`, () => {
 
         const result = await userInfo.execute({}, mockCommsApi)
 
-        expect(extractTextContent(result)).toMatch(
-            /\*\*Language:\*\* en\n\*\*Status:\*\* 🏝️ On holiday\n\*\*Status Until:\*\* 2026-11-10T07:00:00\.000Z\n\*\*Status Effects:\*\* Comms notifications paused$/,
-        )
         const structured = extractStructuredContent(result)
         expect(structured.status).toStrictEqual({
             message: 'On holiday',
@@ -113,9 +94,6 @@ describe(`${USER_INFO} tool`, () => {
 
         const result = await userInfo.execute({}, mockCommsApi)
 
-        expect(extractTextContent(result)).toMatch(
-            /\*\*Status:\*\* 🎯\n\*\*Status Until:\*\* no end$/,
-        )
         const structured = extractStructuredContent(result)
         expect(structured.status).toStrictEqual({
             emoji: '🎯',
@@ -148,7 +126,6 @@ describe(`${USER_INFO} tool`, () => {
 
         const result = await userInfo.execute({}, mockCommsApi)
 
-        expect(extractTextContent(result)).toMatch(/\*\*Status:\*\* none$/)
         const structured = extractStructuredContent(result)
         expect(structured).not.toHaveProperty('status')
         expect(UserInfoOutputSchema.safeParse(structured).success).toBe(true)

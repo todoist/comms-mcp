@@ -109,63 +109,6 @@ const searchContent = {
             }, {})
         }
 
-        // Build text content
-        const lines: string[] = [`# Search Results for "${query}"`, '']
-
-        lines.push(`**Search Scope:** Workspace ${workspaceId}`)
-        lines.push(`**Results Found:** ${results.length}`)
-        lines.push(`**More Available:** ${hasMore ? 'Yes' : 'No'}`)
-        lines.push('')
-
-        if (results.length === 0) {
-            lines.push('_No results found_')
-        } else {
-            lines.push('## Results')
-            lines.push('')
-
-            for (const result of results) {
-                const date = result.created.split('T')[0]
-                const typeLabel = result.type.charAt(0).toUpperCase() + result.type.slice(1)
-                const creatorName = userLookup[result.creatorId]
-
-                lines.push(`### ${typeLabel} ${result.id}`)
-                lines.push(
-                    `**Created:** ${date} | **Creator:** ${creatorName} (${result.creatorId})`,
-                )
-
-                if (result.type === 'thread') {
-                    lines.push(
-                        `**Thread:** ${result.threadId}${result.isClosed ? ' [closed]' : ''}`,
-                    )
-                    if (result.commentId) {
-                        lines.push(`**Comment:** ${result.commentId}`)
-                    }
-                    if (result.channelId) {
-                        const channelName = channelLookup[result.channelId]
-                        lines.push(`**Channel:** ${channelName} (${result.channelId})`)
-                    }
-                } else {
-                    lines.push(`**Conversation:** ${result.conversationId}`)
-                    lines.push(`**Message:** ${result.messageId}`)
-                }
-
-                lines.push('')
-                // Truncate long content
-                const contentPreview =
-                    result.content.length > 200
-                        ? `${result.content.substring(0, 200)}...`
-                        : result.content
-                lines.push(contentPreview)
-                lines.push('')
-            }
-        }
-
-        if (hasMore) {
-            lines.push('## Next Steps')
-            lines.push('')
-            lines.push('More results available. Use the cursor to fetch the next page.')
-        }
-
         const structuredContent: SearchContentStructured = {
             type: 'search_results',
             query,
@@ -176,10 +119,7 @@ const searchContent = {
             cursor: responseCursor,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof SearchContentOutputSchema.shape>
 

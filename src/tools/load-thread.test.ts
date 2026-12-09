@@ -5,7 +5,6 @@ import {
     createMockComment,
     createMockThread,
     createMockUser,
-    extractTextContent,
     TEST_IDS,
     usersByIds,
 } from '../utils/test-helpers.js'
@@ -88,7 +87,9 @@ describe(`${LOAD_THREAD} tool`, () => {
 
             expect(mockCommsApi.comments.getPinnedComments).toHaveBeenCalledWith(TEST_IDS.THREAD_1)
             expect(mockCommsApi.comments.getComments).not.toHaveBeenCalled()
-            expect(extractTextContent(result)).toContain('## Pinned comments (1)')
+            expect(result.structuredContent.comments).toEqual([
+                expect.objectContaining({ id: TEST_IDS.COMMENT_2 }),
+            ])
         })
 
         it('should mark which comments are pinned, and by whom', async () => {
@@ -111,11 +112,6 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            const text = extractTextContent(result)
-            expect(text).toContain(
-                `**Pinned:** 2026-11-27T09:00:00.000Z by Test User 2 (${TEST_IDS.USER_2})`,
-            )
-            expect(text.match(/\*\*Pinned:\*\*/g)).toHaveLength(1)
             expect(result.structuredContent.comments).toEqual([
                 expect.objectContaining({
                     id: TEST_IDS.COMMENT_1,
@@ -147,12 +143,6 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            const lines = extractTextContent(result).split('\n')
-            expect(lines).toContain(`### Comment ${TEST_IDS.COMMENT_1} (deleted)`)
-            expect(lines).toContain('_This comment was deleted._')
-            expect(lines).toContain(`### Comment ${TEST_IDS.COMMENT_2}`)
-            expect(lines).toContain('Still here')
-            expect(lines).not.toContain('-')
             const { comments } = LoadThreadOutputSchema.parse(result.structuredContent)
             expect(comments[0]).toMatchObject({ id: TEST_IDS.COMMENT_1, deleted: true })
             expect(comments[0]).not.toHaveProperty('content')
@@ -191,8 +181,6 @@ describe(`${LOAD_THREAD} tool`, () => {
                 olderThan: undefined,
                 limit: 50,
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -247,13 +235,14 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`**Creator:** Test User 1 (${TEST_IDS.USER_1})`)
-            expect(textContent).toContain(`**Creator:** Unknown user (${TEST_IDS.USER_2})`)
-            expect(textContent).toContain(`Unknown user (${TEST_IDS.USER_2})`)
+            const { structuredContent } = result
+            expect(structuredContent.thread.creatorName).toBe('Test User 1')
+            expect(structuredContent.comments[0]).toEqual(
+                expect.objectContaining({ creator: TEST_IDS.USER_2 }),
+            )
+            expect(structuredContent.comments[0]?.creatorName).toBeUndefined()
 
             // Only names that actually resolved are reported as participants.
-            const { structuredContent } = result
             expect(structuredContent?.thread.participantNames).toEqual(['Test User 1'])
         })
 
@@ -277,9 +266,8 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).not.toContain('## Participants')
+            expect(result.structuredContent.thread.participants).toBeUndefined()
+            expect(result.structuredContent.thread.participantNames).toBeUndefined()
         })
 
         it('should filter comments by date', async () => {
@@ -303,11 +291,10 @@ describe(`${LOAD_THREAD} tool`, () => {
 
             expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    newerThan: expect.any(Date),
+                    newerThan: new Date('2024-01-01'),
                 }),
             )
-
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent.comments).toEqual([])
         })
 
         it('should handle thread with no comments', async () => {
@@ -324,16 +311,24 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent.comments).toEqual([])
+            expect(result.structuredContent.thread).toEqual(
+                expect.objectContaining({
+                    id: TEST_IDS.THREAD_1,
+                    title: 'Test Thread',
+                    content: 'Test thread content',
+                    participantNames: ['Test User 1'],
+                }),
+            )
         })
     })
 
     describe('thread state', () => {
         it.each([
-            { closed: true, isClosed: true, line: '**Closed:** Yes' },
-            { closed: false, isClosed: false, line: '**Closed:** No' },
-            { closed: null, isClosed: false, line: '**Closed:** No' },
-        ])('reports closed: $closed as isClosed: $isClosed', async ({ closed, isClosed, line }) => {
+            { closed: true, isClosed: true },
+            { closed: false, isClosed: false },
+            { closed: null, isClosed: false },
+        ])('reports closed: $closed as isClosed: $isClosed', async ({ closed, isClosed }) => {
             mockCommsApi.threads.getThread.mockResolvedValue(createMockThread({ closed }))
             mockCommsApi.comments.getComments.mockResolvedValue([])
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
@@ -347,7 +342,6 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             expect(result.structuredContent?.thread.isClosed).toBe(isClosed)
-            expect(extractTextContent(result)).toContain(line)
         })
     })
 
@@ -363,7 +357,7 @@ describe(`${LOAD_THREAD} tool`, () => {
             urlType: 'file',
         }
 
-        it('surfaces comment attachments in structured + text output', async () => {
+        it('surfaces comment attachments', async () => {
             const mockThread = createMockThread()
             const mockComment = createMockComment({
                 id: TEST_IDS.COMMENT_1,
@@ -389,11 +383,6 @@ describe(`${LOAD_THREAD} tool`, () => {
                 fileName: 'ssh-public-key.md',
                 url: sampleAttachment.url,
             })
-
-            const text = extractTextContent(result)
-            expect(text).toContain('**Attachments (1):**')
-            expect(text).toContain('ssh-public-key.md')
-            expect(text).toContain(sampleAttachment.url)
         })
 
         it('surfaces thread-body attachments', async () => {
@@ -411,8 +400,12 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             const { structuredContent } = result
-            expect(structuredContent?.thread.attachments).toHaveLength(1)
-            expect(extractTextContent(result)).toContain('**Attachments (1):**')
+            expect(structuredContent?.thread.attachments).toEqual([
+                expect.objectContaining({
+                    fileName: 'ssh-public-key.md',
+                    url: sampleAttachment.url,
+                }),
+            ])
         })
 
         it('omits attachments field when there are none', async () => {
@@ -433,7 +426,6 @@ describe(`${LOAD_THREAD} tool`, () => {
             const { structuredContent } = result
             expect(structuredContent?.thread.attachments).toBeUndefined()
             expect(structuredContent?.comments[0]?.attachments).toBeUndefined()
-            expect(extractTextContent(result)).not.toContain('**Attachments')
         })
     })
 
@@ -498,7 +490,6 @@ describe(`${LOAD_THREAD} tool`, () => {
                     reactedByMe: true,
                 },
             ])
-            expect(extractTextContent(result)).toMatchSnapshot()
         })
 
         it('reports no reactions as empty lists, without looking up the session user', async () => {
@@ -518,7 +509,6 @@ describe(`${LOAD_THREAD} tool`, () => {
 
             expect(result.structuredContent.thread.reactions).toEqual([])
             expect(result.structuredContent.comments[0]?.reactions).toEqual([])
-            expect(extractTextContent(result)).not.toContain('**Reactions:**')
             expect(mockCommsApi.users.getSessionUser).not.toHaveBeenCalled()
         })
 

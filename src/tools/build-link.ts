@@ -105,10 +105,7 @@ const buildLink = {
             },
         }
 
-        return {
-            textContent: url,
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof BuildLinkOutputSchema.shape>
 

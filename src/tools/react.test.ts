@@ -4,7 +4,6 @@ import {
     createMockComment,
     createMockConversationMessage,
     createMockThread,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -65,8 +64,6 @@ describe(`${REACT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent).toEqual({
@@ -104,7 +101,14 @@ describe(`${REACT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    operation: 'add',
+                    targetType: 'comment',
+                    targetId: TEST_IDS.COMMENT_1,
+                    emoji: '❤️',
+                }),
+            )
         })
 
         it('should add reaction to a message', async () => {
@@ -136,7 +140,14 @@ describe(`${REACT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    operation: 'add',
+                    targetType: 'message',
+                    targetId: TEST_IDS.MESSAGE_1,
+                    emoji: '🎉',
+                }),
+            )
         })
     })
 
@@ -165,7 +176,14 @@ describe(`${REACT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    operation: 'remove',
+                    targetType: 'thread',
+                    targetId: TEST_IDS.THREAD_1,
+                    emoji: '👍',
+                }),
+            )
         })
 
         it('should remove reaction from a comment', async () => {
@@ -192,7 +210,14 @@ describe(`${REACT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    operation: 'remove',
+                    targetType: 'comment',
+                    targetId: TEST_IDS.COMMENT_1,
+                    emoji: '❤️',
+                }),
+            )
         })
 
         it('should remove reaction from a message', async () => {
@@ -224,7 +249,14 @@ describe(`${REACT} tool`, () => {
                 }),
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    operation: 'remove',
+                    targetType: 'message',
+                    targetId: TEST_IDS.MESSAGE_1,
+                    emoji: '🎉',
+                }),
+            )
         })
     })
 
