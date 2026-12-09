@@ -1,7 +1,7 @@
 import { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
 import { z } from 'zod'
-import { extractTextContent, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
+import { TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getMentions } from './get-mentions.js'
 
@@ -161,7 +161,6 @@ describe(`${GET_MENTIONS} tool`, () => {
             }),
         )
         expect(structuredContent?.results[0]?.url).toContain(`${TEST_IDS.THREAD_1}`)
-        expect(extractTextContent(result)).toContain('# Mentions in Workspace')
     })
 
     it('exposes pagination cursor when hasMore is true', async () => {
@@ -227,7 +226,6 @@ describe(`${GET_MENTIONS} tool`, () => {
                 url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/c/${TEST_IDS.COMMENT_1}`,
             }),
         )
-        expect(extractTextContent(result)).toContain('More results available')
     })
 
     it('drops results without a container id', async () => {
@@ -339,7 +337,6 @@ describe(`${GET_MENTIONS} tool`, () => {
         expect(result.structuredContent?.results).toEqual([
             expect.objectContaining({ threadId: TEST_IDS.THREAD_1, isClosed: true }),
         ])
-        expect(extractTextContent(result)).toContain(`**Thread:** ${TEST_IDS.THREAD_1} [closed]`)
     })
 
     it('handles no results found', async () => {
@@ -357,8 +354,9 @@ describe(`${GET_MENTIONS} tool`, () => {
             mockCommsApi,
         )
 
-        expect(extractTextContent(result)).toContain('No mentions found')
-        expect(result.structuredContent?.totalResults).toBe(0)
+        expect(result.structuredContent).toEqual(
+            expect.objectContaining({ results: [], totalResults: 0, hasMore: false }),
+        )
     })
 
     it('propagates API errors', async () => {

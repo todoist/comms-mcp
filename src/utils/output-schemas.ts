@@ -91,6 +91,12 @@ const ReactionSchema = z.object({
 })
 
 /**
+ * Warnings and caveats a model must act on, such as a gap in what a result covers or a write that
+ * did not land as asked. Leave it out when there is nothing to say.
+ */
+export const NotesSchema = z.array(z.string()).optional()
+
+/**
  * Schema for load-thread tool output
  */
 export const LoadThreadOutputSchema = z.object({
@@ -146,6 +152,7 @@ export const LoadConversationOutputSchema = z.object({
         id: z.string(),
         workspaceId: z.number(),
         userIds: z.array(z.number()),
+        participantNames: z.array(z.string()).optional(),
         archived: z.boolean(),
         lastActive: z.string(),
         title: z.string().optional(),
@@ -358,6 +365,7 @@ export const GetGroupsOutputSchema = z.object({
     ),
     totalGroups: z.number(),
     filteredGroups: z.number(),
+    notes: NotesSchema,
 })
 
 /**
@@ -384,6 +392,7 @@ export const UserInfoOutputSchema = z.object({
         })
         .optional()
         .describe('Shared with Todoist. Omitted when there is no active status.'),
+    notes: NotesSchema,
 })
 
 /**
@@ -453,6 +462,7 @@ export const CreateThreadOutputSchema = z.object({
     recipients: z.array(z.number()).optional(),
     groups: z.array(z.string()).optional(),
     notifyAudience: z.enum(NOTIFY_AUDIENCES).optional(),
+    notes: NotesSchema,
 })
 
 /**
@@ -594,6 +604,7 @@ export const DeleteObjectOutputSchema = z.object({
     threadId: z.string().optional(),
     commentId: z.string().optional(),
     messageId: z.string().optional(),
+    notes: NotesSchema,
 })
 
 /**
@@ -613,6 +624,7 @@ export const ReplyOutputSchema = z.object({
     groups: z.array(z.string()).optional(),
     threadAction: z.enum(THREAD_ACTIONS).optional(),
     markedAsRead: z.boolean(),
+    notes: NotesSchema,
 })
 
 /**
@@ -701,6 +713,7 @@ export const MarkDoneOutputSchema = z.object({
             channelId: z.string().optional(),
         })
         .optional(),
+    notes: NotesSchema,
 })
 
 /**
@@ -772,6 +785,7 @@ export const ListConversationsOutputSchema = z.object({
     totalConversations: z.number(),
     hasMore: z.boolean().optional(),
     cursor: z.string().optional(),
+    notes: NotesSchema,
 })
 
 export const ListThreadsOutputSchema = z.object({

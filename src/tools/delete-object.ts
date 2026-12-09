@@ -17,7 +17,7 @@ const ArgsSchema = {
 }
 
 type Args = z.infer<z.ZodObject<typeof ArgsSchema>>
-type Branch = { textContent: string; structuredContent: DeleteObjectStructured }
+type Branch = { structuredContent: DeleteObjectStructured }
 
 /** The structured result of a delete, whether it happened (`success`) or the user declined. */
 function deleteResult({ targetType, targetId }: Args, success: boolean): DeleteObjectStructured {
@@ -34,43 +34,19 @@ function deleteResult({ targetType, targetId }: Args, success: boolean): DeleteO
 async function deleteThreadBranch(args: Args, client: CommsApi): Promise<Branch> {
     await client.threads.deleteThread(args.targetId)
 
-    const lines: string[] = [
-        `# Thread Deleted`,
-        '',
-        `**Thread ID:** ${args.targetId}`,
-        '',
-        'The thread has been permanently deleted.',
-    ]
-
-    return { textContent: lines.join('\n'), structuredContent: deleteResult(args, true) }
+    return { structuredContent: deleteResult(args, true) }
 }
 
 async function deleteCommentBranch(args: Args, client: CommsApi): Promise<Branch> {
     await client.comments.deleteComment(args.targetId)
 
-    const lines: string[] = [
-        `# Comment Deleted`,
-        '',
-        `**Comment ID:** ${args.targetId}`,
-        '',
-        'The comment has been permanently deleted.',
-    ]
-
-    return { textContent: lines.join('\n'), structuredContent: deleteResult(args, true) }
+    return { structuredContent: deleteResult(args, true) }
 }
 
 async function deleteMessageBranch(args: Args, client: CommsApi): Promise<Branch> {
     await client.conversationMessages.deleteMessage(args.targetId)
 
-    const lines: string[] = [
-        `# Message Deleted`,
-        '',
-        `**Message ID:** ${args.targetId}`,
-        '',
-        'The conversation message has been permanently deleted.',
-    ]
-
-    return { textContent: lines.join('\n'), structuredContent: deleteResult(args, true) }
+    return { structuredContent: deleteResult(args, true) }
 }
 
 const CANNOT_UNDO = "This can't be undone."
@@ -130,22 +106,20 @@ const deleteObject = {
         // Delete only on a yes, or for a client that cannot ask: anything else deletes nothing.
         if (confirmation.status !== 'confirmed' && confirmation.status !== 'unavailable') {
             return {
-                textContent: `Not deleted: the user declined to delete the ${targetType} (id=${targetId}). Don't try again unless they ask.`,
-                structuredContent: deleteResult(args, false),
+                structuredContent: {
+                    ...deleteResult(args, false),
+                    notes: [
+                        `Not deleted: the user declined to delete the ${targetType} (id=${targetId}). Don't try again unless they ask.`,
+                    ],
+                },
             }
         }
 
-        const branch =
-            targetType === 'thread'
-                ? await deleteThreadBranch(args, client)
-                : targetType === 'comment'
-                  ? await deleteCommentBranch(args, client)
-                  : await deleteMessageBranch(args, client)
-
-        return {
-            textContent: branch.textContent,
-            structuredContent: branch.structuredContent,
-        }
+        return targetType === 'thread'
+            ? await deleteThreadBranch(args, client)
+            : targetType === 'comment'
+              ? await deleteCommentBranch(args, client)
+              : await deleteMessageBranch(args, client)
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof DeleteObjectOutputSchema.shape>
 

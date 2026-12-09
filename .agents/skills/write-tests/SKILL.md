@@ -14,7 +14,7 @@ description: Writes or changes tests in this repository to its quality bar, with
 
 ## Helpers
 
-From `src/utils/test-helpers.ts`: `createMockChannel`, `createMockThread`, `createMockComment`, `createMockConversation`, `createMockConversationMessage`, `createMockUser`, `createMockWorkspace`, `usersByIds`, `extractTextContent`, `extractStructuredContent`, `TEST_ERRORS`, `TEST_IDS`, `TODAY`. Use them instead of building objects by hand; extend them when a test needs a new shape.
+From `src/utils/test-helpers.ts`: `createMockChannel`, `createMockThread`, `createMockComment`, `createMockConversation`, `createMockConversationMessage`, `createMockUser`, `createMockWorkspace`, `usersByIds`, `extractStructuredContent`, `TEST_ERRORS`, `TEST_IDS`, `TODAY`. Use them instead of building objects by hand; extend them when a test needs a new shape.
 
 ## The quality bar
 
@@ -26,5 +26,4 @@ Done when each new test has failed once for the right reason, and then passes.
 
 - **The behaviour changed on purpose** (a feature or a fix): change the assertions that describe it, and say which in the report.
 - **A refactor:** only how the test reaches the code (imports, names, call sites). Never its inputs, assertions or snapshots.
-- **A snapshot changed:** read the diff line by line before `npx vitest run <file> -u`; never update every snapshot at once. It is model-facing text; every change reaches users.
 - **Never** to make a failing check pass without a behaviour change: no `.skip`, no deleted test, no looser matcher.

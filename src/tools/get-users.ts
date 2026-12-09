@@ -101,40 +101,6 @@ const getUsers = {
         }
         const filteredUsers = matchedUsers.map(toUserData)
 
-        // Build text content
-        const lines: string[] = ['# Workspace Users', '']
-
-        lines.push(`**Workspace ID:** ${workspaceId}`)
-        lines.push(
-            `**Total Users:** ${totalUsers}${searchText ? ` (${filteredUsers.length} matching search)` : ''}`,
-        )
-        lines.push('')
-
-        if (filteredUsers.length === 0) {
-            lines.push('No users found.')
-        } else {
-            for (const user of filteredUsers) {
-                lines.push(`## ${user.name}`)
-                lines.push(`**ID:** ${user.id}`)
-                if (user.email) {
-                    lines.push(`**Email:** ${user.email}`)
-                }
-                if (user.userType) {
-                    lines.push(`**User Type:** ${user.userType}`)
-                }
-                if (user.timezone) {
-                    lines.push(`**Timezone:** ${user.timezone}`)
-                }
-                if (user.restricted) {
-                    lines.push('**Profile:** Restricted, limited visibility of this user')
-                }
-                lines.push(`**Status:** ${user.removed ? 'Removed' : 'Active'}`)
-                lines.push('')
-            }
-        }
-
-        const textContent = lines.join('\n')
-
         const structuredContent: GetUsersStructured = {
             type: 'get_users',
             workspaceId,
@@ -143,10 +109,7 @@ const getUsers = {
             filteredUsers: filteredUsers.length,
         }
 
-        return {
-            textContent,
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof GetUsersOutputSchema.shape>
 

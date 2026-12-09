@@ -5,22 +5,6 @@ import type { AnyCommsTool } from './comms-tool.js'
 import { runAsTool } from './usage-tracking.js'
 
 /**
- * Whether to return the structured content directly, vs. in the `content` part of the output.
- *
- * The `structuredContent` part of the output is relatively new in the spec, and it's not yet
- * supported by all clients. This flag controls whether we return the structured content using this
- * new feature of the MCP protocol or not.
- *
- * If `false`, the `structuredContent` is also returned as stringified JSON in one of the `content`
- * parts, ahead of the summary.
- *
- * Eventually we should be able to remove this, and change the code to always work with the
- * structured content returned directly, once most or all MCP clients support it.
- */
-const USE_STRUCTURED_CONTENT =
-    process.env.USE_STRUCTURED_CONTENT === 'true' || process.env.NODE_ENV === 'test'
-
-/**
  * Whether tools ask the user to confirm over MCP: `delete-object` before it deletes, and
  * `create-thread` and `reply` before they notify everyone in a channel of 10 or more people. Off for
  * now: clients that declare form elicitation don't reliably put the question to the user. Headless
@@ -59,7 +43,8 @@ function registerTools({
         createContext: () => client,
         wrapExecute: (tool, run) => runAsTool(tool.name, run),
         formatError,
-        structuredContentAsText: !USE_STRUCTURED_CONTENT,
+        // Clients that read only `content` get the same JSON as `structuredContent`.
+        structuredContentAsText: true,
     })
 
     for (const tool of tools) {

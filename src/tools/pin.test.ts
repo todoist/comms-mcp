@@ -3,7 +3,6 @@ import { vi } from 'vitest'
 import {
     createMockComment,
     createMockConversationMessage,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -66,9 +65,6 @@ describe(`${ToolNames.PIN} tool`, () => {
             mockCommsApi,
         )
 
-        expect(extractTextContent(result)).toContain(
-            '**Pinned:** 2026-11-26T15:00:00.000Z by user 2',
-        )
         expect(result.structuredContent).toEqual(
             expect.objectContaining({
                 type: 'pin_result',
@@ -86,8 +82,7 @@ describe(`${ToolNames.PIN} tool`, () => {
             mockCommsApi,
         )
 
-        expect(extractTextContent(result)).toContain('# Unpinned')
-        expect(extractTextContent(result)).not.toContain('**Pinned:**')
+        expect(result.structuredContent.operation).toBe('unpin')
         expect(result.structuredContent.pinnedDate).toBeUndefined()
         expect(result.structuredContent.pinnedBy).toBeUndefined()
     })

@@ -65,6 +65,7 @@ type MarkDoneStructured = {
         workspaceId?: number
         channelId?: string
     }
+    notes?: string[]
 }
 
 const markDone = {
@@ -233,87 +234,12 @@ const markDone = {
             throw new Error(`Bulk operation failed: ${errorMessage}`)
         }
 
-        // Build text content
-        const lines: string[] = [
-            `# Mark ${type === 'thread' ? 'Threads' : 'Conversations'} Done`,
-            '',
-        ]
-
-        lines.push(`**Mode:** ${mode === 'bulk' ? 'Bulk Operation' : 'Individual IDs'}`)
-
-        if (mode === 'bulk') {
-            if (workspaceId) {
-                lines.push(`**Workspace ID:** ${workspaceId}`)
-            }
-            if (channelId) {
-                lines.push(`**Channel ID:** ${channelId}`)
-            }
-            if (clearUnread) {
-                lines.push('**Operation:** Clear all unread markers')
-            } else {
-                lines.push(`**Mark Read:** ${markRead ? 'Yes' : 'No'}`)
-                lines.push(`**Archive:** ${archive ? 'Yes' : 'No'}`)
-            }
-            lines.push('')
-            lines.push('Bulk operation completed successfully')
-        } else {
-            lines.push(`**Total Requested:** ${ids?.length ?? 0}`)
-            lines.push(`**Successful:** ${completed.length}`)
-            lines.push(`**Failed:** ${failed.length}`)
-            if (warnings.length > 0) {
-                lines.push(`**Warnings:** ${warnings.length}`)
-            }
-            lines.push(`**Mark Read:** ${markRead ? 'Yes' : 'No'}`)
-            lines.push(`**Archive:** ${archive ? 'Yes' : 'No'}`)
-            lines.push('')
-
-            if (completed.length > 0) {
-                lines.push('## Completed')
-                lines.push('')
-                lines.push(completed.join(', '))
-                lines.push('')
-            }
-
-            if (failed.length > 0) {
-                lines.push('## Failed')
-                lines.push('')
-                for (const failure of failed) {
-                    lines.push(`- ${type} ${failure.item}: ${failure.error}`)
-                }
-                lines.push('')
-            }
-
-            if (warnings.length > 0) {
-                lines.push('## Warnings')
-                lines.push('')
-                lines.push(
-                    `These ${type}s were marked done (archived), but a secondary operation failed:`,
-                )
-                for (const warning of warnings) {
-                    lines.push(`- ${type} ${warning.item} (${warning.op}): ${warning.error}`)
-                }
-                lines.push('')
-            }
-        }
-
-        // Add next steps
-        lines.push('## Next Steps')
-        lines.push('')
-        if (mode === 'bulk' || (failed.length === 0 && completed.length > 0)) {
-            lines.push(
-                type === 'thread'
-                    ? 'Use `fetch-inbox` to see remaining unread threads.'
-                    : 'Check your conversations for remaining unread messages.',
-            )
-        } else if (failed.length > 0) {
-            lines.push('Review failed items and retry if needed.')
-        }
         // Warning items are archived but still unread. `fetch-inbox` defaults to
-        // `archiveFilter: "active"` and would hide them, so point callers at the
-        // archived view when they need to inspect or re-read those threads.
+        // `archiveFilter: "active"` and would hide them.
+        const notes: string[] = []
         if (warnings.length > 0 && type === 'thread') {
-            lines.push(
-                'Warning threads are archived but still unread — use `fetch-inbox` with `archiveFilter: "all"` or `"archived"` to inspect them.',
+            notes.push(
+                'Threads in warnings were archived but are still unread. fetch-inbox hides archived threads unless archiveFilter is "all" or "archived".',
             )
         }
 
@@ -339,12 +265,10 @@ const markDone = {
                           channelId,
                       }
                     : undefined,
+            ...(notes.length > 0 ? { notes } : {}),
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof MarkDoneOutputSchema.shape>
 

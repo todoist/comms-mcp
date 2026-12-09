@@ -69,19 +69,9 @@ describe('registerTools', () => {
 })
 
 describe('result content', () => {
-    afterEach(() => {
-        vi.unstubAllEnvs()
-        vi.resetModules()
-    })
-
-    // USE_STRUCTURED_CONTENT and NODE_ENV are read when mcp-helpers loads, so each case stubs them
-    // and imports a fresh copy.
-    async function callWithEnv(env: Record<string, string>) {
-        for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
-        vi.resetModules()
-        const { registerTools: freshRegisterTools } = await import('./mcp-helpers.js')
+    async function call() {
         const mock = vi.fn<McpServer['registerTool']>()
-        freshRegisterTools({
+        registerTools({
             tools: [
                 {
                     name: 'find-thing',
@@ -94,7 +84,6 @@ describe('result content', () => {
                         idempotentHint: true,
                     },
                     execute: async () => ({
-                        textContent: 'Found thing t1.',
                         structuredContent: { id: 't1', note: null as unknown as undefined },
                     }),
                 },
@@ -106,21 +95,9 @@ describe('result content', () => {
         return callback({}, {})
     }
 
-    it('sends the payload as JSON first and the summary last when clients may ignore structuredContent', async () => {
-        expect(await callWithEnv({ NODE_ENV: 'production', USE_STRUCTURED_CONTENT: '' })).toEqual({
-            content: [
-                { type: 'text', text: '{"id":"t1"}' },
-                { type: 'text', text: 'Found thing t1.' },
-            ],
-            structuredContent: { id: 't1' },
-        })
-    })
-
-    it('sends the summary alone when USE_STRUCTURED_CONTENT is on', async () => {
-        expect(
-            await callWithEnv({ NODE_ENV: 'production', USE_STRUCTURED_CONTENT: 'true' }),
-        ).toEqual({
-            content: [{ type: 'text', text: 'Found thing t1.' }],
+    it('sends the payload as structured content and mirrors it as JSON text', async () => {
+        expect(await call()).toEqual({
+            content: [{ type: 'text', text: '{"id":"t1"}' }],
             structuredContent: { id: 't1' },
         })
     })

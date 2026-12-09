@@ -1,5 +1,4 @@
 import type { CommsApi } from '@todoist/comms-sdk'
-import { UNKNOWN_USER } from './constants.js'
 import { degradeWithLog } from './degrade.js'
 import type { OutputReaction } from './output-schemas.js'
 
@@ -71,27 +70,4 @@ export function toOutputReactions(
         users: userIds.map((id) => ({ id, name: nameOf(id) })),
         reactedByMe: sessionUserId === undefined ? undefined : userIds.includes(sessionUserId),
     }))
-}
-
-/**
- * Render a one-line `**Reactions:** 1️⃣ 2 (Ana (1), Bo (2, you)); 2️⃣ 1 (Cy (3))`
- * summary, or `undefined` when there are none, so an item without reactions costs
- * no line. Each user's ID tells apart two people with the same name, or several
- * who could not be named.
- */
-export function formatReactionsLine(
-    reactions: readonly OutputReaction[],
-    sessionUserId: number | undefined,
-): string | undefined {
-    if (reactions.length === 0) {
-        return undefined
-    }
-    const items = reactions.map(({ emoji, count, users }) => {
-        const names = users.map(
-            ({ id, name }) =>
-                `${name ?? UNKNOWN_USER} (${id === sessionUserId ? `${id}, you` : id})`,
-        )
-        return `${emoji} ${count} (${names.join(', ')})`
-    })
-    return `**Reactions:** ${items.join('; ')}`
 }

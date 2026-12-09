@@ -4,7 +4,6 @@ import {
     createMockComment,
     createMockConversationMessage,
     createMockThread,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -57,8 +56,6 @@ describe(`${UPDATE_OBJECT} tool`, () => {
                 content: 'Updated content',
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -93,8 +90,6 @@ describe(`${UPDATE_OBJECT} tool`, () => {
                 title: 'New Title Only',
                 content: undefined,
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -150,7 +145,14 @@ describe(`${UPDATE_OBJECT} tool`, () => {
                 content: 'New content only',
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    type: 'update_thread_result',
+                    threadId: mockThread.id,
+                    title: mockThread.title,
+                    content: 'New content only',
+                }),
+            )
         })
 
         it('should throw when neither title nor content is provided', async () => {
@@ -201,8 +203,6 @@ describe(`${UPDATE_OBJECT} tool`, () => {
                 id: TEST_IDS.COMMENT_1,
                 content: 'Updated comment content',
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -268,8 +268,6 @@ describe(`${UPDATE_OBJECT} tool`, () => {
                 id: TEST_IDS.MESSAGE_1,
                 content: 'Updated message content',
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(

@@ -1,5 +1,4 @@
 import type { CommsApi } from '@todoist/comms-sdk'
-import { extractTextContent } from '../utils/test-helpers.js'
 import { buildLink } from './build-link.js'
 
 describe('buildLink', () => {
@@ -14,11 +13,9 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toBe('https://comms.todoist.com/123/msg/456/')
+            expect(result.structuredContent.url).toBe('https://comms.todoist.com/123/msg/456/')
             expect(result.structuredContent?.type).toBe('link_data')
             expect(result.structuredContent?.linkType).toBe('conversation')
-            expect(result.structuredContent?.url).toBe('https://comms.todoist.com/123/msg/456/')
         })
 
         test('builds a message link', async () => {
@@ -32,8 +29,7 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toBe('https://comms.todoist.com/123/msg/456/m/789')
+            expect(result.structuredContent.url).toBe('https://comms.todoist.com/123/msg/456/m/789')
             expect(result.structuredContent?.linkType).toBe('message')
         })
 
@@ -47,8 +43,7 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toBe('/123/msg/456/')
+            expect(result.structuredContent.url).toBe('/123/msg/456/')
         })
 
         test('builds a relative thread link in a channel', async () => {
@@ -62,7 +57,7 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            expect(extractTextContent(result)).toBe('/123/ch/42/t/789/')
+            expect(result.structuredContent.url).toBe('/123/ch/42/t/789/')
         })
 
         test('builds a relative thread link in the inbox', async () => {
@@ -75,7 +70,7 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            expect(extractTextContent(result)).toBe('/123/inbox/t/789/')
+            expect(result.structuredContent.url).toBe('/123/inbox/t/789/')
         })
     })
 
@@ -91,8 +86,7 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toBe('https://comms.todoist.com/123/ch/42/t/789/')
+            expect(result.structuredContent.url).toBe('https://comms.todoist.com/123/ch/42/t/789/')
             expect(result.structuredContent?.linkType).toBe('thread')
         })
 
@@ -106,8 +100,7 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toBe('https://comms.todoist.com/123/inbox/t/789/')
+            expect(result.structuredContent.url).toBe('https://comms.todoist.com/123/inbox/t/789/')
             expect(result.structuredContent?.linkType).toBe('thread')
         })
 
@@ -123,8 +116,9 @@ describe('buildLink', () => {
                 {} as CommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toBe('https://comms.todoist.com/123/ch/42/t/789/c/999')
+            expect(result.structuredContent.url).toBe(
+                'https://comms.todoist.com/123/ch/42/t/789/c/999',
+            )
             expect(result.structuredContent?.linkType).toBe('comment')
         })
 

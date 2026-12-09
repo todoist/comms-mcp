@@ -37,26 +37,6 @@ function getChannelMutationData(channel: Channel): ChannelMutationData {
     }
 }
 
-function getChannelMutationText(title: string, channel: Channel): string {
-    const channelData = getChannelMutationData(channel)
-    const lines = [
-        `# ${title}`,
-        '',
-        `**Name:** ${channelData.name}`,
-        `**Channel ID:** ${channelData.channelId}`,
-        `**Workspace ID:** ${channelData.workspaceId}`,
-        `**Public:** ${channelData.public ? 'Yes' : 'No'}`,
-        `**Created:** ${channelData.created}`,
-        `**URL:** ${channelData.channelUrl}`,
-    ]
-
-    if (channelData.description != null) {
-        lines.push(`**Description:** ${channelData.description}`)
-    }
-
-    return lines.join('\n')
-}
-
 function getChannelListData(channel: Channel, creatorName?: string): ChannelListData {
     return {
         id: channel.id,
@@ -67,10 +47,4 @@ function getChannelListData(channel: Channel, creatorName?: string): ChannelList
     }
 }
 
-export {
-    getChannelListData,
-    getChannelMutationData,
-    getChannelMutationText,
-    getChannelOutputFields,
-    type ChannelListData,
-}
+export { getChannelListData, getChannelMutationData, getChannelOutputFields, type ChannelListData }

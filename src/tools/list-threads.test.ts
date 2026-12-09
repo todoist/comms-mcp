@@ -4,7 +4,6 @@ import {
     createMockChannel,
     createMockThread,
     extractStructuredContent,
-    extractTextContent,
     TEST_IDS,
     usersByIds,
 } from '../utils/test-helpers.js'
@@ -148,11 +147,6 @@ describe(`${LIST_THREADS} tool`, () => {
             totalThreads: 1,
             hasMore: false,
         })
-        const text = extractTextContent(result)
-        expect(text).toContain('Found 1 thread in channel General, most recently active first:')
-        expect(text).toContain('**Closed:** Yes')
-        expect(text).toContain('**Latest:** Agreed: 14 October')
-        expect(text).not.toContain('Next Steps')
     })
 
     it('lists threads across the workspace, naming each channel', async () => {
@@ -181,7 +175,6 @@ describe(`${LIST_THREADS} tool`, () => {
             [TEST_IDS.THREAD_2, 'Design'],
             [TEST_IDS.THREAD_3, 'Design'],
         ])
-        expect(extractTextContent(result)).toContain(`in workspace ${TEST_IDS.WORKSPACE_1}`)
     })
 
     it("uses the API's creator name, and looks up only the creators it lacks", async () => {
@@ -224,7 +217,7 @@ describe(`${LIST_THREADS} tool`, () => {
         const [thread] = (extractStructuredContent(result) as { threads: object[] }).threads
         expect(thread).not.toHaveProperty('channelName')
         expect(thread).not.toHaveProperty('creatorName')
-        expect(extractTextContent(result)).toContain(`**Channel:** ${TEST_IDS.CHANNEL_1}`)
+        expect(thread).toMatchObject({ channelId: TEST_IDS.CHANNEL_1, creator: 99999 })
         expect(consoleError).toHaveBeenCalledWith(
             `${LIST_THREADS}: failed to resolve channel`,
             expect.objectContaining({ failed: 1 }),
@@ -253,7 +246,7 @@ describe(`${LIST_THREADS} tool`, () => {
             olderThan: new Date('2026-11-30'),
             limit: 6,
         })
-        expect(extractTextContent(result)).toContain('No threads found in channel General.')
+        expect(mockCommsApi.channels.getChannel).not.toHaveBeenCalled()
         expect(extractStructuredContent(result)).toMatchObject({
             threads: [],
             totalThreads: 0,
@@ -277,9 +270,6 @@ describe(`${LIST_THREADS} tool`, () => {
             const structured = extractStructuredContent(result)
             expect(structured).toMatchObject({ totalThreads: 2, hasMore: true })
             expect(structured.cursor).toEqual(expect.any(String))
-            expect(extractTextContent(result)).toContain(
-                'More results available. Use the cursor to fetch the next page.',
-            )
         })
 
         it('returns every thread once when threads share the second a page ends on', async () => {

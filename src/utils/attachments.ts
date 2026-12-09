@@ -5,12 +5,6 @@ import type { OutputAttachment } from './output-schemas.js'
 export type { Attachment }
 
 /**
- * Separator between an attachment's label and its URL in the formatted text line.
- * Kept in one place so the rendering logic below stays in sync with itself.
- */
-const URL_SEPARATOR = ' — '
-
-/**
  * Coerce a raw `attachments` value from the Comms API into a list of attachment
  * objects, dropping anything that doesn't carry the two fields every attachment
  * is guaranteed to have (`attachmentId` and `urlType`). Returns `undefined` when
@@ -38,27 +32,4 @@ export function normalizeAttachments(value: unknown): OutputAttachment[] | undef
     return attachments.length > 0
         ? attachments.map((attachment) => removeNullFields(attachment) as OutputAttachment)
         : undefined
-}
-
-/**
- * Render a one-line `**Attachments (n):** ...` summary, or `undefined` when there
- * are none. Each attachment shows its name (falling back to title), an optional
- * byte size, and its URL.
- */
-export function formatAttachmentsLine(attachments: Attachment[] | undefined): string | undefined {
-    if (!attachments || attachments.length === 0) {
-        return undefined
-    }
-    const items = attachments
-        .map((a) => {
-            const name = a.fileName ?? a.title ?? undefined
-            const size = typeof a.fileSize === 'number' ? ` (${a.fileSize} bytes)` : ''
-            const url = a.url ?? undefined
-            if (name) {
-                return url ? `${name}${size}${URL_SEPARATOR}${url}` : `${name}${size}`
-            }
-            return url ?? '(unnamed attachment)'
-        })
-        .join('; ')
-    return `**Attachments (${attachments.length}):** ${items}`
 }

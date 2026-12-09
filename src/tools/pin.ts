@@ -36,16 +36,8 @@ const pin = {
         const target = await calls[targetType][operation]()
 
         const pinnedDate = target.pinnedDate?.toISOString()
-        const lines: string[] = [
-            `# ${operation === 'pin' ? 'Pinned' : 'Unpinned'}`,
-            '',
-            `**Target:** ${targetType} ${targetId}`,
-            ...(pinnedDate ? [`**Pinned:** ${pinnedDate} by user ${target.pinnedBy}`] : []),
-            `**URL:** ${target.url}`,
-        ]
 
         return {
-            textContent: lines.join('\n'),
             structuredContent: {
                 type: 'pin_result' as const,
                 success: true,

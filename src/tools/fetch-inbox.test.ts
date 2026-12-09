@@ -1,11 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import {
-    createMockConversation,
-    extractTextContent,
-    TEST_IDS,
-    usersByIds,
-} from '../utils/test-helpers.js'
+import { createMockConversation, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { fetchInbox } from './fetch-inbox.js'
 
@@ -14,7 +9,6 @@ const mockCommsApi = vi.mocked(
     {
         inbox: {
             getInbox: vi.fn(),
-            getCount: vi.fn(),
         },
         threads: {
             getUnread: vi.fn(),
@@ -91,7 +85,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                     url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_2}/`,
                 }),
             ])
-            mockCommsApi.inbox.getCount.mockResolvedValue(5)
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
                     {
@@ -118,15 +111,12 @@ describe(`${FETCH_INBOX} tool`, () => {
                 limit: 50,
                 archiveFilter: 'active',
             })
-            expect(mockCommsApi.inbox.getCount).toHaveBeenCalledWith(TEST_IDS.WORKSPACE_1)
             expect(mockCommsApi.threads.getUnread).toHaveBeenCalledWith(TEST_IDS.WORKSPACE_1)
             expect(mockCommsApi.conversations.getUnread).toHaveBeenCalledWith(TEST_IDS.WORKSPACE_1)
             expect(mockCommsApi.channels.getChannel).toHaveBeenCalledWith(TEST_IDS.CHANNEL_1)
             // Two threads share a channel — verify we hit `getChannel` once,
             // not per-thread, so the inbox stays cheap as it scales.
             expect(mockCommsApi.channels.getChannel).toHaveBeenCalledTimes(1)
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -161,7 +151,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                     url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_2}/`,
                 }),
             ])
-            mockCommsApi.inbox.getCount.mockResolvedValue(1)
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
                     {
@@ -181,14 +170,13 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-            expect(extractTextContent(result)).not.toContain('Read Thread')
-            expect(extractTextContent(result)).toContain('Unread Thread')
+            expect(result.structuredContent.threads).toEqual([
+                expect.objectContaining({ id: TEST_IDS.THREAD_1, title: 'Unread Thread' }),
+            ])
         })
 
         it('should handle empty inbox', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
 
@@ -197,12 +185,13 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({ threads: [], conversations: [], totalThreads: 0 }),
+            )
         })
 
         it('should filter by date range', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
 
@@ -223,13 +212,11 @@ describe(`${FETCH_INBOX} tool`, () => {
                     olderThan: expect.any(Date),
                 }),
             )
-
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent.threads).toEqual([])
         })
 
         it('should fetch inbox with unread conversations', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({
                 data: [
@@ -316,11 +303,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-            expect(extractTextContent(result)).toContain('## Conversations (2)')
-            expect(extractTextContent(result)).toContain('DM with Alice, Bob')
-            expect(extractTextContent(result)).toContain('Project Discussion')
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -341,7 +323,6 @@ describe(`${FETCH_INBOX} tool`, () => {
         it('should keep the inbox when a participant cannot be resolved', async () => {
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({
                 data: [
@@ -404,7 +385,6 @@ describe(`${FETCH_INBOX} tool`, () => {
         it('should fall back to the conversation id when every participant lookup fails', async () => {
             const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({
                 data: [
@@ -440,9 +420,9 @@ describe(`${FETCH_INBOX} tool`, () => {
             )
 
             // No dangling `DM with ` when nobody could be resolved.
-            const textContent = extractTextContent(result)
-            expect(textContent).not.toContain('DM with')
-            expect(textContent).toContain(`Conversation ${TEST_IDS.CONVERSATION_1}`)
+            expect(result.structuredContent.conversations[0]?.title).toBe(
+                `Conversation ${TEST_IDS.CONVERSATION_1}`,
+            )
 
             const { conversations } = result.structuredContent || {}
             expect(conversations?.[0]?.title).toBe(`Conversation ${TEST_IDS.CONVERSATION_1}`)
@@ -453,7 +433,6 @@ describe(`${FETCH_INBOX} tool`, () => {
 
         it('should surface a restricted participant by name', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({
                 data: [
@@ -505,7 +484,6 @@ describe(`${FETCH_INBOX} tool`, () => {
 
         it('should not display conversations when none are unread', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([makeInboxThread()])
-            mockCommsApi.inbox.getCount.mockResolvedValue(1)
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
                     {
@@ -525,9 +503,8 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-            expect(extractTextContent(result)).not.toContain('## Conversations')
-            expect(extractTextContent(result)).not.toContain('Total Conversations')
+            expect(result.structuredContent.conversations).toEqual([])
+            expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
 
             const { structuredContent } = result
             expect(structuredContent?.totalConversations).toBe(0)
@@ -561,7 +538,6 @@ describe(`${FETCH_INBOX} tool`, () => {
 
             function mockArchiveFilterInbox(threads: Array<ReturnType<typeof createThread>>) {
                 mockCommsApi.inbox.getInbox.mockResolvedValue(threads)
-                mockCommsApi.inbox.getCount.mockResolvedValue(0)
                 mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
                 mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
                 mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
@@ -585,10 +561,9 @@ describe(`${FETCH_INBOX} tool`, () => {
                 expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
                     expect.objectContaining({ archiveFilter: 'active' }),
                 )
-                const textContent = extractTextContent(result)
-                expect(textContent).toContain('Active Thread')
-                expect(textContent).not.toContain('Archived Thread')
-                expect(textContent).not.toContain('Active Thread [archived]')
+                expect(result.structuredContent.threads).toEqual([
+                    expect.objectContaining({ title: 'Active Thread', isArchived: false }),
+                ])
                 expect(result.structuredContent?.threads).toEqual([
                     expect.objectContaining({
                         id: TEST_IDS.THREAD_1,
@@ -620,9 +595,9 @@ describe(`${FETCH_INBOX} tool`, () => {
                 expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
                     expect.objectContaining({ archiveFilter: 'archived' }),
                 )
-                const textContent = extractTextContent(result)
-                expect(textContent).toContain('Archived Thread [archived]')
-                expect(textContent).not.toContain('Active Thread')
+                expect(result.structuredContent.threads).toEqual([
+                    expect.objectContaining({ title: 'Archived Thread', isArchived: true }),
+                ])
                 expect(result.structuredContent?.threads).toEqual([
                     expect.objectContaining({
                         id: TEST_IDS.THREAD_2,
@@ -660,10 +635,10 @@ describe(`${FETCH_INBOX} tool`, () => {
                 expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
                     expect.objectContaining({ archiveFilter: 'all' }),
                 )
-                const textContent = extractTextContent(result)
-                expect(textContent).toContain('Active Thread')
-                expect(textContent).toContain('Archived Thread [archived]')
-                expect(textContent).not.toContain('Active Thread [archived]')
+                expect(result.structuredContent.threads).toEqual([
+                    expect.objectContaining({ title: 'Active Thread', isArchived: false }),
+                    expect.objectContaining({ title: 'Archived Thread', isArchived: true }),
+                ])
                 expect(result.structuredContent?.threads).toEqual(
                     expect.arrayContaining([
                         expect.objectContaining({
@@ -689,7 +664,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                     snippet: 'The latest comment snippet',
                 }),
             ])
-            mockCommsApi.inbox.getCount.mockResolvedValue(1)
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
                     {
@@ -725,7 +699,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                 makeInboxThread({ id: TEST_IDS.THREAD_1 }),
                 makeInboxThread({ id: TEST_IDS.THREAD_2 }),
             ])
-            mockCommsApi.inbox.getCount.mockResolvedValue(2)
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
                     {
@@ -790,7 +763,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                 makeInboxThread({ id: TEST_IDS.THREAD_1, title: 'Open Thread' }),
                 makeInboxThread({ id: TEST_IDS.THREAD_2, title: 'Closed Thread', closed: true }),
             ])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
@@ -800,11 +772,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(
-                `- [Test Channel] Closed Thread [closed] (ID: ${TEST_IDS.THREAD_2})`,
-            )
-            expect(textContent).toContain(`- [Test Channel] Open Thread (ID: ${TEST_IDS.THREAD_1})`)
             expect(result.structuredContent?.threads).toEqual([
                 expect.objectContaining({ id: TEST_IDS.THREAD_1, isClosed: false }),
                 expect.objectContaining({ id: TEST_IDS.THREAD_2, isClosed: true }),
@@ -817,7 +784,6 @@ describe(`${FETCH_INBOX} tool`, () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([
                 makeInboxThread({ title: 'Thread Without URL', url: undefined }),
             ])
-            mockCommsApi.inbox.getCount.mockResolvedValue(1)
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
                     {
@@ -848,7 +814,6 @@ describe(`${FETCH_INBOX} tool`, () => {
 
         it('should construct conversationUrl via getFullCommsURL when SDK omits url field', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
-            mockCommsApi.inbox.getCount.mockResolvedValue(0)
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({
                 data: [

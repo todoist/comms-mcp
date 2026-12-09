@@ -21,8 +21,10 @@ import { getMcpServer } from './mcp-server.js'
 // load-conversation's messages, to 14,884. Capping get-mentions' and search-content's authorIds at
 // one, the most the search API filters by, and saying so with an example added 14, to 14,898.
 // Dropping fetch-inbox's raw unreadThreads and unreadConversations for a directMention flag took 9
-// off: the fixed cost is 14,889, with the ratchet one token above it.
-const DEFAULT_TOKEN_BUDGET = 14_890
+// off, to 14,889. Dropping the prose summaries moved their warnings into a `notes` field on eight
+// tools, and gave load-conversation the participantNames only the prose had: 114 more, so the
+// fixed cost is 15,003, with the ratchet one token above it.
+const DEFAULT_TOKEN_BUDGET = 15_004
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),

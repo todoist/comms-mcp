@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
 import { type UpdateChannelOutput, UpdateChannelOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getChannelMutationData, getChannelMutationText } from './channel-output.js'
+import { getChannelMutationData } from './channel-output.js'
 
 type PartialUpdateChannelArgs = {
     id: string
@@ -54,10 +54,7 @@ const updateChannel = {
             ...getChannelMutationData(channel),
         }
 
-        return {
-            textContent: getChannelMutationText('Channel Updated', channel),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof UpdateChannelOutputSchema.shape>
 

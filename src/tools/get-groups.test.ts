@@ -3,7 +3,6 @@ import { vi } from 'vitest'
 import {
     createMockUser,
     extractStructuredContent,
-    extractTextContent,
     TEST_ERRORS,
     TEST_IDS,
 } from '../utils/test-helpers.js'
@@ -61,14 +60,6 @@ describe(`${GET_GROUPS} tool`, () => {
 
             expect(mockCommsApi.groups.getGroups).toHaveBeenCalledWith(TEST_IDS.WORKSPACE_1)
             expect(mockCommsApi.groups.getGroup).not.toHaveBeenCalled()
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`**Workspace ID:** ${TEST_IDS.WORKSPACE_1}`)
-            expect(textContent).toContain('**Total Groups:** 2')
-            expect(textContent).toContain('## Product Automation')
-            expect(textContent).toContain('## Engineering')
-            expect(textContent).toContain('**Members:** 2')
-            expect(textContent).not.toContain('Automation recipients')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
@@ -138,14 +129,12 @@ describe(`${GET_GROUPS} tool`, () => {
             expect(mockCommsApi.groups.getGroups).not.toHaveBeenCalled()
             expect(mockCommsApi.groups.getGroup).toHaveBeenCalledTimes(2)
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Groups:** 2')
-            expect(textContent).toContain('## Product Automation')
-            expect(textContent).toContain('## Marketing')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalGroups).toBe(2)
-            expect(structuredContent.groups).toHaveLength(2)
+            expect(structuredContent.groups.map((group) => group.name)).toEqual([
+                'Product Automation',
+                'Marketing',
+            ])
         })
 
         it('should filter groups by name search case-insensitively', async () => {
@@ -162,16 +151,13 @@ describe(`${GET_GROUPS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Groups:** 3 (2 matching search)')
-            expect(textContent).toContain('## Product Automation')
-            expect(textContent).toContain('## Automation QA')
-            expect(textContent).not.toContain('## Engineering')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalGroups).toBe(3)
             expect(structuredContent.filteredGroups).toBe(2)
-            expect(structuredContent.groups).toHaveLength(2)
+            expect(structuredContent.groups.map((group) => group.name)).toEqual([
+                'Product Automation',
+                'Automation QA',
+            ])
         })
 
         it('should combine ID and search filters', async () => {
@@ -202,15 +188,12 @@ describe(`${GET_GROUPS} tool`, () => {
 
             expect(mockCommsApi.groups.getGroups).not.toHaveBeenCalled()
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Groups:** 2 (1 matching search)')
-            expect(textContent).toContain('## Product Automation')
-            expect(textContent).not.toContain('## Marketing')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalGroups).toBe(2)
             expect(structuredContent.filteredGroups).toBe(1)
-            expect(structuredContent.groups).toHaveLength(1)
+            expect(structuredContent.groups.map((group) => group.name)).toEqual([
+                'Product Automation',
+            ])
         })
 
         it('should handle no matching groups', async () => {
@@ -220,10 +203,6 @@ describe(`${GET_GROUPS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'nonexistent' },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Groups:** 1 (0 matching search)')
-            expect(textContent).toContain('No groups found.')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalGroups).toBe(1)
@@ -261,17 +240,8 @@ describe(`${GET_GROUPS} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
             })
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Members:** 2')
-            expect(textContent).toContain(
-                `- Ada Lovelace (id:${TEST_IDS.USER_1}) <ada@example.com>`,
-            )
-            expect(textContent).toContain(
-                `- Grace Hopper (id:${TEST_IDS.USER_2}) <grace@example.com>`,
-            )
-            expect(textContent).not.toContain('Not In Group')
-
             const structuredContent = extractStructuredContent(result)
+            expect(structuredContent.groups[0]?.memberCount).toBe(2)
             expect(structuredContent.groups[0]?.members).toEqual([
                 { id: TEST_IDS.USER_1, name: 'Ada Lovelace', email: 'ada@example.com' },
                 { id: TEST_IDS.USER_2, name: 'Grace Hopper', email: 'grace@example.com' },
@@ -330,9 +300,6 @@ describe(`${GET_GROUPS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`- user:${unknownUserId} (id:${unknownUserId})`)
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.groups[0]?.members?.[1]).toEqual({ id: unknownUserId })
         })
@@ -376,7 +343,7 @@ describe(`${GET_GROUPS} tool`, () => {
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.groups[0]?.members).toEqual([])
-            expect(extractTextContent(result)).not.toContain('could not be looked up')
+            expect(structuredContent).not.toHaveProperty('notes')
         })
 
         it('should degrade to user IDs and say so when the directory is unreadable', async () => {
@@ -392,12 +359,11 @@ describe(`${GET_GROUPS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Note:** Member names could not be looked up')
-            expect(textContent).toContain(`- user:${TEST_IDS.USER_1} (id:${TEST_IDS.USER_1})`)
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.groups[0]?.members).toEqual([{ id: TEST_IDS.USER_1 }])
+            expect(structuredContent.notes).toEqual([
+                'Member names could not be looked up (the workspace directory was unavailable), so members are listed by user ID only.',
+            ])
         })
 
         it('should skip the user fetch when no groups match', async () => {
@@ -428,11 +394,8 @@ describe(`${GET_GROUPS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Groups:** 0')
-            expect(textContent).toContain('No groups found.')
-
             const structuredContent = extractStructuredContent(result)
+            expect(structuredContent.totalGroups).toBe(0)
             expect(structuredContent.groups).toHaveLength(0)
         })
     })

@@ -315,27 +315,13 @@ const reply = {
               : 'Comms returned the comment without its position in the thread'
         const markedAsRead = markAsRead && markReadError === undefined
 
-        const lines: string[] = [
-            `# Reply Posted`,
-            '',
-            `**Target:** ${targetType === 'thread' ? `Thread ${targetId}` : `Conversation ${targetId}`}`,
-            `**Reply ID:** ${replyId}`,
-            `**Created:** ${created.toISOString()}`,
-            ...(threadAction
-                ? [`**Thread state:** ${THREAD_ACTION_STEPS[threadAction].result}`]
-                : []),
-            ...(notifiesNobody ? ['**Notified:** nobody'] : []),
-            ...(markedAsRead ? ['**Marked as read:** yes'] : []),
-            ...(markReadError !== undefined
-                ? [
-                      `**Marked as read:** no (${markReadError}). The reply was posted; use mark-read to mark the ${targetType} read.`,
+        // The reply is posted either way; say so, so a failed mark is not read as a failed post.
+        const notes =
+            markReadError === undefined
+                ? []
+                : [
+                      `The reply was posted, but the ${targetType} was not marked read: ${markReadError}.`,
                   ]
-                : []),
-            '',
-            '## Content',
-            '',
-            content,
-        ]
 
         const structuredContent: ReplyStructured = {
             type: 'reply_result',
@@ -351,12 +337,10 @@ const reply = {
             ...(appliedAudience ? { notifyAudience: appliedAudience } : {}),
             ...(threadAction ? { threadAction } : {}),
             markedAsRead,
+            ...(notes.length > 0 ? { notes } : {}),
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof ReplyOutputSchema.shape>
 

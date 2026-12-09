@@ -1,11 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import {
-    createMockChannel,
-    extractStructuredContent,
-    extractTextContent,
-    TEST_IDS,
-} from '../utils/test-helpers.js'
+import { createMockChannel, extractStructuredContent, TEST_IDS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { updateChannel } from './update-channel.js'
 
@@ -51,7 +46,6 @@ describe(`${UPDATE_CHANNEL} tool`, () => {
             public: false,
         })
 
-        expect(extractTextContent(result)).toContain('# Channel Updated')
         expect(extractStructuredContent(result)).toEqual({
             type: 'update_channel_result',
             success: true,

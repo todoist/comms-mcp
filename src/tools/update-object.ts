@@ -39,7 +39,7 @@ const ArgsSchema = {
 }
 
 type Args = z.infer<z.ZodObject<typeof ArgsSchema>>
-type Branch = { textContent: string; structuredContent: UpdateObjectStructured }
+type Branch = { structuredContent: UpdateObjectStructured }
 
 async function updateThreadBranch(args: Args, client: CommsApi): Promise<Branch> {
     const { targetId, title, content, silent } = args
@@ -60,20 +60,6 @@ async function updateThreadBranch(args: Args, client: CommsApi): Promise<Branch>
 
     const lastEdited = thread.lastEdited ? thread.lastEdited.toISOString() : undefined
 
-    const lines: string[] = [
-        `# Thread Updated`,
-        '',
-        `**Title:** ${thread.title}`,
-        `**Thread ID:** ${thread.id}`,
-        `**Channel ID:** ${thread.channelId}`,
-        ...(lastEdited ? [`**Last Edited:** ${lastEdited}`] : []),
-        `**URL:** ${threadUrl}`,
-        '',
-        '## Content',
-        '',
-        thread.content,
-    ]
-
     const structuredContent: UpdateThreadOutput = {
         type: 'update_thread_result',
         success: true,
@@ -86,7 +72,7 @@ async function updateThreadBranch(args: Args, client: CommsApi): Promise<Branch>
         lastEdited,
     }
 
-    return { textContent: lines.join('\n'), structuredContent }
+    return { structuredContent }
 }
 
 async function updateCommentBranch(args: Args, client: CommsApi): Promise<Branch> {
@@ -108,20 +94,6 @@ async function updateCommentBranch(args: Args, client: CommsApi): Promise<Branch
 
     const lastEdited = comment.lastEdited ? comment.lastEdited.toISOString() : undefined
 
-    const lines: string[] = [
-        `# Comment Updated`,
-        '',
-        `**Comment ID:** ${comment.id}`,
-        `**Thread ID:** ${comment.threadId}`,
-        `**Channel ID:** ${comment.channelId}`,
-        ...(lastEdited ? [`**Last Edited:** ${lastEdited}`] : []),
-        `**URL:** ${commentUrl}`,
-        '',
-        '## Content',
-        '',
-        comment.content,
-    ]
-
     const structuredContent: UpdateCommentOutput = {
         type: 'update_comment_result',
         success: true,
@@ -134,7 +106,7 @@ async function updateCommentBranch(args: Args, client: CommsApi): Promise<Branch
         lastEdited,
     }
 
-    return { textContent: lines.join('\n'), structuredContent }
+    return { structuredContent }
 }
 
 async function updateMessageBranch(args: Args, client: CommsApi): Promise<Branch> {
@@ -155,20 +127,6 @@ async function updateMessageBranch(args: Args, client: CommsApi): Promise<Branch
 
     const lastEdited = message.lastEdited ? message.lastEdited.toISOString() : undefined
 
-    const lines: string[] = [
-        `# Message Updated`,
-        '',
-        `**Message ID:** ${message.id}`,
-        `**Conversation ID:** ${message.conversationId}`,
-        `**Workspace ID:** ${message.workspaceId}`,
-        ...(lastEdited ? [`**Last Edited:** ${lastEdited}`] : []),
-        `**URL:** ${messageUrl}`,
-        '',
-        '## Content',
-        '',
-        message.content,
-    ]
-
     const structuredContent: UpdateMessageOutput = {
         type: 'update_message_result',
         success: true,
@@ -180,7 +138,7 @@ async function updateMessageBranch(args: Args, client: CommsApi): Promise<Branch
         lastEdited,
     }
 
-    return { textContent: lines.join('\n'), structuredContent }
+    return { structuredContent }
 }
 
 const updateObject = {
@@ -197,17 +155,11 @@ const updateObject = {
             throw new Error('`title` is only valid when targetType is "thread".')
         }
 
-        const branch =
-            targetType === 'thread'
-                ? await updateThreadBranch(args, client)
-                : targetType === 'comment'
-                  ? await updateCommentBranch(args, client)
-                  : await updateMessageBranch(args, client)
-
-        return {
-            textContent: branch.textContent,
-            structuredContent: branch.structuredContent,
-        }
+        return targetType === 'thread'
+            ? await updateThreadBranch(args, client)
+            : targetType === 'comment'
+              ? await updateCommentBranch(args, client)
+              : await updateMessageBranch(args, client)
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof UpdateObjectOutputSchema.shape>
 

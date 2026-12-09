@@ -381,14 +381,12 @@ const updateUserInfo = {
                       throw new Error(`Comms accepted the profile change. ${errorDetail(error)}`)
                   })
 
-        const result = buildUserInfoResult(
+        const { structuredContent } = buildUserInfoResult(
             await reportedUser(client, profileWrite?.user, statusUser),
         )
-        const changed = [...Object.keys(profile ?? {}), ...(status !== undefined ? ['status'] : [])]
-        const summary = [`Updated: ${changed.join(', ')}`, ...(profileWrite?.differences ?? [])]
+        const notes = profileWrite?.differences ?? []
         return {
-            textContent: `${summary.join('\n')}\n\n${result.textContent}`,
-            structuredContent: result.structuredContent,
+            structuredContent: { ...structuredContent, ...(notes.length > 0 && { notes }) },
         }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof UserInfoOutputSchema.shape>

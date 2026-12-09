@@ -2,11 +2,7 @@ import { type CommsApi, CommsRequestError, type UserStatus } from '@todoist/comm
 import { vi } from 'vitest'
 import { z } from 'zod'
 import { UserInfoOutputSchema } from '../utils/output-schemas.js'
-import {
-    createMockUser,
-    extractStructuredContent,
-    extractTextContent,
-} from '../utils/test-helpers.js'
+import { createMockUser, extractStructuredContent } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { updateUserInfo } from './update-user-info.js'
 
@@ -108,9 +104,7 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             })
             expect(mockCommsApi.users.setStatus).not.toHaveBeenCalled()
             expect(mockCommsApi.users.clearStatus).not.toHaveBeenCalled()
-            expect(extractTextContent(result)).toMatch(
-                /^Updated: name, timezone\n\n# User Information/,
-            )
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
             expect(extractStructuredContent(result)).toEqual(
                 expect.objectContaining({
                     type: 'user_info',
@@ -148,9 +142,9 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
 
             const result = await updateUserInfo.execute({ lang: 'pt' }, mockCommsApi)
 
-            expect(extractTextContent(result)).toMatch(
-                /^Updated: lang\nComms reports lang as "en", not "pt"; use user-info to check it\.\n\n# User Information/,
-            )
+            expect(extractStructuredContent(result).notes).toEqual([
+                'Comms reports lang as "en", not "pt"; use user-info to check it.',
+            ])
             expect(extractStructuredContent(result).lang).toBe('en')
         })
 
@@ -161,9 +155,10 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             const result = await updateUserInfo.execute({ name: 'Ada', status: null }, mockCommsApi)
 
             expect(mockCommsApi.users.clearStatus).toHaveBeenCalledWith()
-            expect(extractTextContent(result)).toMatch(
-                /^Updated: name, status\nComms reports name as "Old Name", not "Ada"; use user-info to check it\.\n\n/,
-            )
+            expect(extractStructuredContent(result).notes).toEqual([
+                'Comms reports name as "Old Name", not "Ada"; use user-info to check it.',
+            ])
+            expect(extractStructuredContent(result)).not.toHaveProperty('status')
         })
 
         it.each([
@@ -213,7 +208,7 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             expect(mockCommsApi.users.update.mock.invocationCallOrder[0]).toBeLessThan(
                 mockCommsApi.users.setStatus.mock.invocationCallOrder[0] ?? 0,
             )
-            expect(extractTextContent(result)).toMatch(/^Updated: name, status\n\n/)
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
             expect(statusOf(result)).toEqual(expect.objectContaining({ message: 'Away' }))
             // The status response carries the default user; the profile is taken from its own write,
             // short name included, so the two never mix.
@@ -228,7 +223,7 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             const result = await updateUserInfo.execute({ name: 'Ada', status: null }, mockCommsApi)
 
             expect(mockCommsApi.users.clearStatus).toHaveBeenCalledWith()
-            expect(extractTextContent(result)).toMatch(/^Updated: name, status\n\n/)
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
             expect(extractStructuredContent(result).name).toBe('Ada')
             expect(extractStructuredContent(result)).not.toHaveProperty('status')
         })
@@ -391,9 +386,6 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             effects: { pauseNotifications: null, pauseActivity: null },
         })
         expect(mockCommsApi.users.update).not.toHaveBeenCalled()
-        expect(extractTextContent(result)).toMatch(
-            /^Updated: status\n\n[\s\S]*\*\*Status:\*\* Deep work\n\*\*Status Until:\*\* no end$/,
-        )
         expect(statusOf(result)).toStrictEqual({
             message: 'Deep work',
             pauseNotifications: false,
@@ -410,9 +402,6 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             activeUntil: null,
             effects: { pauseNotifications: null, pauseActivity: ALL_SCOPE },
         })
-        expect(extractTextContent(result)).toMatch(
-            /^Updated: status\n\n[\s\S]*\*\*Status:\*\* 🤒\n\*\*Status Until:\*\* no end\n\*\*Status Effects:\*\* Karma and streaks paused$/,
-        )
         expect(statusOf(result)).toStrictEqual({
             emoji: '🤒',
             pauseNotifications: false,
@@ -435,9 +424,6 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
             activeUntil: '2026-11-10T07:00:00.000Z',
             effects: { pauseNotifications: ALL_SCOPE, pauseActivity: ALL_SCOPE },
         })
-        expect(extractTextContent(result)).toContain(
-            '**Status:** 🏝️ On holiday\n**Status Until:** 2026-11-10T07:00:00.000Z\n**Status Effects:** Comms notifications paused, Karma and streaks paused',
-        )
         expect(statusOf(result)).toEqual({
             message: 'On holiday',
             emoji: '🏝️',
@@ -457,14 +443,12 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
     })
 
     it.each([
-        ['pauseNotifications', 'Comms notifications paused'],
-        ['pauseActivity', 'Karma and streaks paused'],
-    ])('reports %s alone with its own label', async (flag, label) => {
+        ['pauseNotifications', { pauseNotifications: true, pauseActivity: false }],
+        ['pauseActivity', { pauseNotifications: false, pauseActivity: true }],
+    ])('reports %s alone', async (flag, pauses) => {
         const result = await setStatus({ message: 'Focus', [flag]: true })
 
-        expect(extractTextContent(result)).toMatch(
-            new RegExp(`\\*\\*Status Effects:\\*\\* ${label}$`),
-        )
+        expect(statusOf(result)).toStrictEqual({ message: 'Focus', ...pauses })
     })
 
     it('clears both effects when both pause flags are false', async () => {
@@ -602,9 +586,6 @@ describe(`${UPDATE_USER_INFO} tool`, () => {
 
         expect(mockCommsApi.users.clearStatus).toHaveBeenCalledWith()
         expect(mockCommsApi.users.setStatus).not.toHaveBeenCalled()
-        expect(extractTextContent(result)).toMatch(
-            /^Updated: status\n\n[\s\S]*\*\*Status:\*\* none$/,
-        )
         expect(extractStructuredContent(result)).not.toHaveProperty('status')
     })
 
