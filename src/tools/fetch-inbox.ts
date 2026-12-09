@@ -1,10 +1,4 @@
-import type {
-    Channel,
-    Conversation,
-    InboxThread,
-    UnreadConversation,
-    VisibleWorkspaceUser,
-} from '@todoist/comms-sdk'
+import type { Channel, Conversation, VisibleWorkspaceUser } from '@todoist/comms-sdk'
 import { ARCHIVE_FILTER_VALUES, getFullCommsURL } from '@todoist/comms-sdk'
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
@@ -57,6 +51,7 @@ type FetchInboxStructured = {
         isArchived: boolean
         isClosed: boolean
         isStarred: boolean
+        directMention?: true
         threadUrl: string
     }>
     conversations: Array<{
@@ -65,11 +60,10 @@ type FetchInboxStructured = {
         userIds: number[]
         participantNames: string[]
         isUnread: boolean
+        directMention?: true
         conversationUrl: string
     }>
     unreadCount: number
-    unreadThreads: InboxThread[]
-    unreadConversations: UnreadConversation[]
     totalThreads: number
     totalConversations: number
 }
@@ -139,7 +133,7 @@ async function loadConversationDetails(
 const fetchInbox = {
     name: ToolNames.FETCH_INBOX,
     description:
-        'Fetch inbox view with threads, conversations, unread counts, and unread IDs. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
+        'Fetch inbox view with threads, conversations, unread counts, and which items mention the user directly. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
     parameters: ArgsSchema,
     outputSchema: FetchInboxOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -163,24 +157,26 @@ const fetchInbox = {
             ])
 
         // Filter by unread if requested
+        const unreadThreadById = new Map(unreadThreadsData.data.map((ut) => [ut.threadId, ut]))
         let threads = inboxThreads.map((thread) => ({
             ...thread,
-            isUnread: unreadThreadsData.data.some((ut) => ut.threadId === thread.id),
+            isUnread: unreadThreadById.has(thread.id),
+            directMention: unreadThreadById.get(thread.id)?.directMention === true,
             isArchived: thread.isArchived,
         }))
 
         const unreadThreads = threads.filter((t) => t.isUnread)
-        const unreadThreadsOriginal = inboxThreads.filter((thread) =>
-            unreadThreadsData.data.some((ut) => ut.threadId === thread.id),
-        )
 
         if (onlyUnread) {
             threads = unreadThreads
         }
 
         // Load unread conversations if any exist
-        const unreadConversationsOriginal = unreadConversationsData.data
-        const unreadConversationIds = unreadConversationsOriginal.map((uc) => uc.conversationId)
+        const unreadConversations = unreadConversationsData.data
+        const unreadConversationIds = unreadConversations.map((uc) => uc.conversationId)
+        const directlyMentionedConversations = new Set(
+            unreadConversations.filter((uc) => uc.directMention).map((uc) => uc.conversationId),
+        )
 
         let conversationsWithDetails: Array<{
             conversation: Conversation
@@ -295,6 +291,7 @@ const fetchInbox = {
                 isArchived: t.isArchived,
                 isClosed: t.closed,
                 isStarred: Boolean(t.isSaved),
+                ...(t.directMention ? { directMention: true as const } : {}),
                 threadUrl:
                     t.url ??
                     getFullCommsURL({ workspaceId, channelId: t.channelId, threadId: t.id }),
@@ -310,6 +307,9 @@ const fetchInbox = {
                     userIds: conversation.userIds,
                     participantNames,
                     isUnread: cd.isUnread,
+                    ...(directlyMentionedConversations.has(conversation.id)
+                        ? { directMention: true as const }
+                        : {}),
                     conversationUrl:
                         conversation.url ??
                         getFullCommsURL({
@@ -319,8 +319,6 @@ const fetchInbox = {
                 }
             }),
             unreadCount: unreadThreads.length,
-            unreadThreads: unreadThreadsOriginal,
-            unreadConversations: unreadConversationsOriginal,
             totalThreads: threads.length,
             totalConversations: conversationsWithDetails.length,
         }
