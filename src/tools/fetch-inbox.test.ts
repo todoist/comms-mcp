@@ -420,10 +420,6 @@ describe(`${FETCH_INBOX} tool`, () => {
             )
 
             // No dangling `DM with ` when nobody could be resolved.
-            expect(result.structuredContent.conversations[0]?.title).toBe(
-                `Conversation ${TEST_IDS.CONVERSATION_1}`,
-            )
-
             const { conversations } = result.structuredContent || {}
             expect(conversations?.[0]?.title).toBe(`Conversation ${TEST_IDS.CONVERSATION_1}`)
             expect(conversations?.[0]?.participantNames).toEqual([])
@@ -562,11 +558,9 @@ describe(`${FETCH_INBOX} tool`, () => {
                     expect.objectContaining({ archiveFilter: 'active' }),
                 )
                 expect(result.structuredContent.threads).toEqual([
-                    expect.objectContaining({ title: 'Active Thread', isArchived: false }),
-                ])
-                expect(result.structuredContent?.threads).toEqual([
                     expect.objectContaining({
                         id: TEST_IDS.THREAD_1,
+                        title: 'Active Thread',
                         isArchived: false,
                     }),
                 ])
@@ -596,11 +590,9 @@ describe(`${FETCH_INBOX} tool`, () => {
                     expect.objectContaining({ archiveFilter: 'archived' }),
                 )
                 expect(result.structuredContent.threads).toEqual([
-                    expect.objectContaining({ title: 'Archived Thread', isArchived: true }),
-                ])
-                expect(result.structuredContent?.threads).toEqual([
                     expect.objectContaining({
                         id: TEST_IDS.THREAD_2,
+                        title: 'Archived Thread',
                         isArchived: true,
                     }),
                 ])
@@ -636,21 +628,17 @@ describe(`${FETCH_INBOX} tool`, () => {
                     expect.objectContaining({ archiveFilter: 'all' }),
                 )
                 expect(result.structuredContent.threads).toEqual([
-                    expect.objectContaining({ title: 'Active Thread', isArchived: false }),
-                    expect.objectContaining({ title: 'Archived Thread', isArchived: true }),
+                    expect.objectContaining({
+                        id: TEST_IDS.THREAD_1,
+                        title: 'Active Thread',
+                        isArchived: false,
+                    }),
+                    expect.objectContaining({
+                        id: TEST_IDS.THREAD_2,
+                        title: 'Archived Thread',
+                        isArchived: true,
+                    }),
                 ])
-                expect(result.structuredContent?.threads).toEqual(
-                    expect.arrayContaining([
-                        expect.objectContaining({
-                            id: TEST_IDS.THREAD_1,
-                            isArchived: false,
-                        }),
-                        expect.objectContaining({
-                            id: TEST_IDS.THREAD_2,
-                            isArchived: true,
-                        }),
-                    ]),
-                )
             })
         })
     })

@@ -47,7 +47,6 @@ export const NON_CI_ENV = [
     'COMMS_API_KEY',
     'COMMS_BASE_URL',
     'COMMS_CREATE_THREAD_DISPLAY_IN_INBOX',
-    'USE_STRUCTURED_CONTENT',
     // Overrides the token budget in src/token-footprint.test.ts, which CI always enforces.
     'MCP_TOKEN_BUDGET',
 ]
