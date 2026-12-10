@@ -48,17 +48,14 @@ type ThreadData = {
     posted: string
     lastUpdated: string
     commentCount: number
-    closed: boolean
+    closed?: true
     snippet?: string
     threadUrl: string
 }
 
 type ListThreadsStructured = Record<string, unknown> & {
     type: 'list_threads'
-    workspaceId: number
-    channelId?: string
     threads: ThreadData[]
-    totalThreads: number
     hasMore: boolean
     cursor?: string
 }
@@ -226,7 +223,7 @@ async function resolveCreatorNames(
 const listThreads = {
     name: ToolNames.LIST_THREADS,
     description:
-        "List the threads in a channel, or across every channel you can see in a workspace, most recently active first, paged with limit and cursor: follow hasMore. Use it to see what has been happening in a channel or over a period, since search-content needs a keyword and fetch-inbox shows only your inbox. newerThanDate and olderThanDate filter by last activity. Returns each thread's ID, title, channel, creator, when it was posted and last active, comment count, whether it is closed, a snippet of its latest comment, and URL.",
+        "List the threads in a channel, or across every channel you can see in a workspace, most recently active first, paged with limit and cursor: follow hasMore. Use it to see what has been happening in a channel or over a period, since search-content needs a keyword and fetch-inbox shows only your inbox. newerThanDate and olderThanDate filter by last activity. Returns each thread's ID, title, channel, creator, when it was posted and last active, comment count, closed when it is, a snippet of its latest comment, and URL.",
     parameters: ArgsSchema,
     outputSchema: ListThreadsOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -260,7 +257,7 @@ const listThreads = {
                 posted: thread.posted.toISOString(),
                 lastUpdated: thread.lastUpdated.toISOString(),
                 commentCount: thread.commentCount,
-                closed: Boolean(thread.closed),
+                ...(thread.closed ? { closed: true as const } : {}),
                 ...(thread.snippet ? { snippet: thread.snippet } : {}),
                 threadUrl:
                     thread.url ??
@@ -274,10 +271,7 @@ const listThreads = {
 
         const structuredContent: ListThreadsStructured = {
             type: 'list_threads',
-            workspaceId,
-            ...(channelId ? { channelId } : {}),
             threads,
-            totalThreads: threads.length,
             hasMore: page.hasMore,
             ...(page.cursor ? { cursor: page.cursor } : {}),
         }

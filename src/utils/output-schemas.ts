@@ -78,17 +78,25 @@ const AttachmentSchema = z.looseObject({
 
 /**
  * One emoji reaction on a thread, comment or message: who reacted with it, and
- * whether the authenticated user did. `reactedByMe` is left out when the session
- * user could not be read. A list rather than the API's `{ emoji: [userId] }` map,
- * so that an item with no reactions is sent as `[]`: `removeNullFields` drops an
- * empty object, which would make "no reactions" look like "not returned".
+ * whether the authenticated user did. Names are in the result's `people`.
+ * `reactedByMe` is sent only when true. A list rather than the API's
+ * `{ emoji: [userId] }` map, so that an item with no reactions is sent as `[]`:
+ * `removeNullFields` drops an empty object, which would make "no reactions" look
+ * like "not returned".
  */
 const ReactionSchema = z.object({
     emoji: z.string(),
-    count: z.number(),
-    users: z.array(z.object({ id: z.number(), name: z.string().optional() })),
-    reactedByMe: z.boolean().optional(),
+    userIds: z.array(z.number()),
+    reactedByMe: z.literal(true).optional(),
 })
+
+/**
+ * The name of every user ID in a load result, each once, so that names are not
+ * repeated on every item. A user who cannot be resolved is left out.
+ */
+const PeopleSchema = z
+    .array(z.object({ id: z.number(), name: z.string() }))
+    .describe('Names for the user IDs in this result.')
 
 /**
  * Warnings and caveats a model must act on, such as a gap in what a result covers or a write that
@@ -109,14 +117,12 @@ export const LoadThreadOutputSchema = z.object({
         channelName: z.string().optional(),
         workspaceId: z.number(),
         creator: z.number(),
-        creatorName: z.string().optional(),
         posted: z.string(),
         commentCount: z.number(),
-        isArchived: z.boolean(),
-        inInbox: z.boolean(),
-        isClosed: z.boolean(),
+        isArchived: z.literal(true).optional(),
+        inInbox: z.literal(true).optional(),
+        isClosed: z.literal(true).optional(),
         participants: z.array(z.number()).optional(),
-        participantNames: z.array(z.string()).optional(),
         threadUrl: z.string(),
         attachments: z.array(AttachmentSchema).optional(),
         reactions: z.array(ReactionSchema),
@@ -130,10 +136,7 @@ export const LoadThreadOutputSchema = z.object({
                 .optional()
                 .describe('Set when deleted; content is then left out.'),
             creator: z.number(),
-            creatorName: z.string().optional(),
-            threadId: z.string(),
             posted: z.string(),
-            commentUrl: z.string(),
             attachments: z.array(AttachmentSchema).optional(),
             pinnedDate: z.string().optional(),
             pinnedBy: z.number().optional(),
@@ -141,6 +144,7 @@ export const LoadThreadOutputSchema = z.object({
         }),
     ),
     totalComments: z.number(),
+    people: PeopleSchema,
 })
 
 /**
@@ -152,8 +156,7 @@ export const LoadConversationOutputSchema = z.object({
         id: z.string(),
         workspaceId: z.number(),
         userIds: z.array(z.number()),
-        participantNames: z.array(z.string()).optional(),
-        archived: z.boolean(),
+        archived: z.literal(true).optional(),
         lastActive: z.string(),
         title: z.string().optional(),
         conversationUrl: z.string(),
@@ -167,10 +170,7 @@ export const LoadConversationOutputSchema = z.object({
                 .optional()
                 .describe('Set when deleted; content is then left out.'),
             creatorId: z.number(),
-            creatorName: z.string().optional(),
-            conversationId: z.string(),
             posted: z.string(),
-            messageUrl: z.string(),
             attachments: z.array(AttachmentSchema).optional(),
             pinnedDate: z.string().optional(),
             pinnedBy: z.number().optional(),
@@ -178,6 +178,7 @@ export const LoadConversationOutputSchema = z.object({
         }),
     ),
     totalMessages: z.number(),
+    people: PeopleSchema,
 })
 
 /**
@@ -185,7 +186,6 @@ export const LoadConversationOutputSchema = z.object({
  */
 export const FetchInboxOutputSchema = z.object({
     type: z.literal('inbox_data'),
-    workspaceId: z.number(),
     threads: z.array(
         z.object({
             id: z.string(),
@@ -193,10 +193,10 @@ export const FetchInboxOutputSchema = z.object({
             channelId: z.string(),
             channelName: z.string().optional(),
             creator: z.number(),
-            isUnread: z.boolean(),
-            isArchived: z.boolean(),
-            isClosed: z.boolean(),
-            isStarred: z.boolean(),
+            isUnread: z.literal(true).optional(),
+            isArchived: z.literal(true).optional(),
+            isClosed: z.literal(true).optional(),
+            isStarred: z.literal(true).optional(),
             directMention: z.literal(true).optional(),
             threadUrl: z.string(),
         }),
@@ -207,34 +207,23 @@ export const FetchInboxOutputSchema = z.object({
             title: z.string(),
             userIds: z.array(z.number()),
             participantNames: z.array(z.string()),
-            isUnread: z.boolean(),
             directMention: z.literal(true).optional(),
             conversationUrl: z.string(),
         }),
     ),
-    unreadCount: z.number(),
-    totalThreads: z.number(),
-    totalConversations: z.number(),
 })
 
 /**
  * Shared result item for search-content and get-mentions output.
  *
  * The search API only emits 'thread' and 'conversation' results: a match inside a
- * comment is a 'thread' result with `commentId` set. `id` is an opaque result key,
- * not a Comms object id — use the typed id fields to reference objects.
+ * comment is a 'thread' result with `commentId` set.
  */
 const searchResultItemBaseShape = {
-    id: z
-        .string()
-        .describe(
-            'Opaque search-result key (`thread_<threadId>` or `conversation_<conversationId>`). Not a Comms object id — use the typed id fields (threadId, commentId, conversationId, messageId) instead.',
-        ),
     content: z.string(),
     creatorId: z.number(),
     creatorName: z.string().optional(),
     created: z.string(),
-    workspaceId: z.number(),
     url: z.string(),
 }
 
@@ -249,7 +238,7 @@ export const SearchResultItemSchema = z.discriminatedUnion('type', [
             .describe('The matched comment id, set when the match is a comment in the thread.'),
         channelId: z.string().optional(),
         channelName: z.string().optional(),
-        isClosed: z.boolean().optional(),
+        isClosed: z.literal(true).optional(),
     }),
     z.object({
         ...searchResultItemBaseShape,
@@ -264,10 +253,7 @@ export const SearchResultItemSchema = z.discriminatedUnion('type', [
  */
 export const SearchContentOutputSchema = z.object({
     type: z.literal('search_results'),
-    query: z.string(),
-    workspaceId: z.number(),
     results: z.array(SearchResultItemSchema),
-    totalResults: z.number(),
     hasMore: z.boolean(),
     cursor: z.string().optional(),
 })
@@ -277,9 +263,7 @@ export const SearchContentOutputSchema = z.object({
  */
 export const GetMentionsOutputSchema = z.object({
     type: z.literal('mentions_results'),
-    workspaceId: z.number(),
     results: z.array(SearchResultItemSchema),
-    totalResults: z.number(),
     hasMore: z.boolean(),
     cursor: z.string().optional(),
 })
@@ -319,23 +303,20 @@ export const GetWorkspacesOutputSchema = z.object({
  */
 export const GetUsersOutputSchema = z.object({
     type: z.literal('get_users'),
-    workspaceId: z.number(),
     users: z.array(
         z.object({
             id: z.number(),
             name: z.string(),
             shortName: z.string(),
             email: z.string().optional(),
-            // Absent on a restricted profile, which the API sends in place of the
-            // full one when the viewer may not see the user.
-            userType: z.string().optional(),
-            removed: z.boolean(),
+            // Absent for "USER", and on a restricted profile, which the API sends
+            // in place of the full one when the viewer may not see the user.
+            userType: z.string().optional().describe('Omitted for a regular user.'),
+            removed: z.boolean().optional(),
             timezone: z.string().optional(),
             restricted: z.boolean().optional(),
         }),
     ),
-    totalUsers: z.number(),
-    filteredUsers: z.number(),
 })
 
 /**
@@ -353,18 +334,14 @@ export const GroupMemberSchema = z.object({
  */
 export const GetGroupsOutputSchema = z.object({
     type: z.literal('get_groups'),
-    workspaceId: z.number(),
     groups: z.array(
         z.object({
             id: z.string(),
             name: z.string(),
-            workspaceId: z.number(),
             memberCount: z.number(),
             members: z.array(GroupMemberSchema).optional(),
         }),
     ),
-    totalGroups: z.number(),
-    filteredGroups: z.number(),
     notes: NotesSchema,
 })
 
@@ -749,16 +726,18 @@ export const MarkReadOutputSchema = z.object({
  */
 export const ListChannelsOutputSchema = z.object({
     type: z.literal('list_channels'),
-    workspaceId: z.number(),
     channels: z.array(
-        ChannelOutputFieldsSchema.extend({
+        z.object({
             id: z.string(),
+            name: z.string(),
+            description: z.string().optional(),
+            public: z.boolean(),
+            archived: z.boolean().optional(),
+            channelUrl: z.string(),
             creatorId: z.number(),
-            creatorName: z.string().optional(),
             color: z.number().optional(),
         }),
     ),
-    totalChannels: z.number(),
 })
 
 /**
@@ -766,23 +745,20 @@ export const ListChannelsOutputSchema = z.object({
  */
 export const ListConversationsOutputSchema = z.object({
     type: z.literal('list_conversations'),
-    workspaceId: z.number(),
     conversations: z.array(
         z.object({
             id: z.string(),
-            workspaceId: z.number(),
             title: z.string().optional(),
             // Full set of participant IDs. `participantNames` resolves only the first
             // few, positionally aligned with the leading entries of this array.
             userIds: z.array(z.number()),
             participantNames: z.array(z.string()).optional(),
-            archived: z.boolean(),
+            archived: z.literal(true).optional(),
             lastActive: z.string(),
             snippet: z.string().optional(),
             conversationUrl: z.string(),
         }),
     ),
-    totalConversations: z.number(),
     hasMore: z.boolean().optional(),
     cursor: z.string().optional(),
     notes: NotesSchema,
@@ -790,8 +766,6 @@ export const ListConversationsOutputSchema = z.object({
 
 export const ListThreadsOutputSchema = z.object({
     type: z.literal('list_threads'),
-    workspaceId: z.number(),
-    channelId: z.string().optional(),
     threads: z.array(
         z.object({
             id: z.string(),
@@ -803,12 +777,11 @@ export const ListThreadsOutputSchema = z.object({
             posted: z.string(),
             lastUpdated: z.string(),
             commentCount: z.number(),
-            closed: z.boolean(),
+            closed: z.literal(true).optional(),
             snippet: z.string().optional(),
             threadUrl: z.string(),
         }),
     ),
-    totalThreads: z.number(),
     hasMore: z.boolean(),
     cursor: z.string().optional(),
 })

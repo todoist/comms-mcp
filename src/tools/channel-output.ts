@@ -1,13 +1,8 @@
 import type { Channel } from '@todoist/comms-sdk'
-import type { ChannelOutputFields } from '../utils/output-schemas.js'
+import type { ChannelOutputFields, ListChannelsOutput } from '../utils/output-schemas.js'
 import { getChannelUrl } from '../utils/url-helpers.js'
 
-type ChannelListData = ChannelOutputFields & {
-    id: string
-    creatorId: number
-    creatorName?: string
-    color?: number
-}
+type ChannelListData = ListChannelsOutput['channels'][number]
 
 type ChannelMutationData = ChannelOutputFields & {
     channelId: string
@@ -37,12 +32,17 @@ function getChannelMutationData(channel: Channel): ChannelMutationData {
     }
 }
 
-function getChannelListData(channel: Channel, creatorName?: string): ChannelListData {
+// A trimmed shape for listing many channels: no creation date, and `archived`
+// only when true. Create and update keep the full shape above.
+function getChannelListData(channel: Channel): ChannelListData {
     return {
         id: channel.id,
-        ...getChannelOutputFields(channel),
+        name: channel.name,
+        ...(channel.description != null ? { description: channel.description } : {}),
+        public: channel.public,
+        ...(channel.archived ? { archived: true } : {}),
+        channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
         creatorId: channel.creator,
-        ...(creatorName ? { creatorName } : {}),
         ...(channel.color != null ? { color: channel.color } : {}),
     }
 }

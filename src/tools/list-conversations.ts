@@ -46,11 +46,10 @@ const ArgsSchema = {
 
 type ConversationData = {
     id: string
-    workspaceId: number
     title?: string
     userIds: number[]
     participantNames?: string[]
-    archived: boolean
+    archived?: true
     lastActive: string
     snippet?: string
     conversationUrl: string
@@ -58,9 +57,7 @@ type ConversationData = {
 
 type ListConversationsStructured = Record<string, unknown> & {
     type: 'list_conversations'
-    workspaceId: number
     conversations: ConversationData[]
-    totalConversations: number
     hasMore?: boolean
     cursor?: string
     notes?: string[]
@@ -363,9 +360,7 @@ async function generateConversationsList(
     if (conversations.length === 0) {
         return {
             type: 'list_conversations',
-            workspaceId,
             conversations: [],
-            totalConversations: 0,
             ...pageFields,
             ...(emptyNote ? { notes: [emptyNote] } : {}),
         }
@@ -398,25 +393,22 @@ async function generateConversationsList(
 
     return {
         type: 'list_conversations',
-        workspaceId,
         conversations: conversations.map((conversation) => {
             const displayIds = displayUserIdsByConversation.get(conversation.id) ?? []
             const displayNames = displayNamesFor(displayIds)
 
             return {
                 id: conversation.id,
-                workspaceId: conversation.workspaceId,
                 ...(conversation.title && { title: conversation.title }),
                 userIds: conversation.userIds,
                 ...(displayNames.length > 0 && { participantNames: displayNames }),
-                archived: conversation.archived,
+                ...(conversation.archived && { archived: true as const }),
                 lastActive: conversation.lastActive.toISOString(),
                 ...(conversation.snippet && { snippet: conversation.snippet }),
                 conversationUrl:
                     conversation.url ?? getConversationUrl(workspaceId, conversation.id),
             }
         }),
-        totalConversations: conversations.length,
         ...pageFields,
     }
 }
@@ -424,7 +416,7 @@ async function generateConversationsList(
 const listConversations = {
     name: ToolNames.LIST_CONVERSATIONS,
     description:
-        'List conversations (direct messages and group chats) in a workspace, most recently active first, paged with limit and cursor: follow hasMore. To find a conversation by who is in it, such as your direct message with someone, pass participantIds instead of paging. searchText returns every group chat whose title has those whole words, in one call (titled group chats only, not direct messages, untitled group chats or participant names). By default returns only active conversations; set includeArchived to true to also include archived ones. Returns conversation IDs, titles, participant user IDs (with names for the first few), archive status, last-active timestamps, snippets, and URLs.',
+        'List conversations (direct messages and group chats) in a workspace, most recently active first, paged with limit and cursor: follow hasMore. To find a conversation by who is in it, such as your direct message with someone, pass participantIds instead of paging. searchText returns every group chat whose title has those whole words, in one call (titled group chats only, not direct messages, untitled group chats or participant names). By default returns only active conversations; set includeArchived to true to also include archived ones. Returns conversation IDs, titles, participant user IDs (with names for the first few), archived when they are, last-active timestamps, snippets, and URLs.',
     parameters: ArgsSchema,
     outputSchema: ListConversationsOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

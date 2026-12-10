@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { z } from 'zod'
 import { LoadConversationOutputSchema } from '../utils/output-schemas.js'
 import {
     createMockConversation,
@@ -105,6 +106,10 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 }),
                 expect.not.objectContaining({ pinnedDate: expect.anything() }),
             ])
+            // The pinner is named, though they are no longer a participant.
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_3, name: 'Former Member' },
+            ])
         })
 
         it('should mark a deleted message, and leave out its placeholder content', async () => {
@@ -187,42 +192,59 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 TEST_IDS.USER_1,
                 TEST_IDS.USER_2,
             ])
-            expect(structuredContent?.conversation.participantNames).toEqual([
-                'Test User 1',
-                'Test User 2',
-            ])
+            expect(structuredContent?.conversation.conversationUrl).toBe(mockConversation.url)
             expect(structuredContent?.messages).toHaveLength(2)
             const { messages } = structuredContent || {}
             if (messages?.[0]) {
                 expect(messages[0].id).toBe(TEST_IDS.MESSAGE_1)
                 expect(messages[0].posted).toBe('2024-01-01T00:00:00.000Z')
-                expect(messages[0].creatorName).toBe('Test User 1')
+                expect(messages[0].creatorId).toBe(TEST_IDS.USER_1)
+            }
+            // Names live once, in people; nothing repeats them or the conversation per message.
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+            ])
+            expect(structuredContent.conversation).not.toHaveProperty('participantNames')
+            expect(structuredContent.conversation).not.toHaveProperty('archived')
+            for (const message of structuredContent.messages) {
+                expect(message).not.toHaveProperty('creatorName')
+                expect(message).not.toHaveProperty('conversationId')
+                expect(message).not.toHaveProperty('messageUrl')
             }
         })
 
-        it('should keep participantNames aligned with userIds when a name does not resolve', async () => {
-            const mockConversation = createMockConversation({
-                userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
-            })
-            mockCommsApi.conversations.getConversation.mockResolvedValue(mockConversation)
+        it('should ask the API for 30 messages when no limit is given', async () => {
+            mockCommsApi.conversations.getConversation.mockResolvedValue(createMockConversation())
             mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
-            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
-                usersByIds([
-                    makeUser(TEST_IDS.USER_1, 'Test User 1'),
-                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
-                ]),
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const args = z
+                .object(loadConversation.parameters)
+                .parse({ conversationId: TEST_IDS.CONVERSATION_1 })
+            await loadConversation.execute(args, mockCommsApi)
+
+            expect(mockCommsApi.conversationMessages.getMessages).toHaveBeenCalledWith({
+                conversationId: TEST_IDS.CONVERSATION_1,
+                newerThan: undefined,
+                olderThan: undefined,
+                limit: 30,
+            })
+        })
+
+        it('should send archived when the conversation is archived', async () => {
+            mockCommsApi.conversations.getConversation.mockResolvedValue(
+                createMockConversation({ archived: true }),
             )
+            mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
 
             const result = await loadConversation.execute(
                 { conversationId: TEST_IDS.CONVERSATION_1, limit: 50, includeParticipants: true },
                 mockCommsApi,
             )
 
-            expect(result.structuredContent.conversation.participantNames).toEqual([
-                'Test User 1',
-                String(TEST_IDS.USER_2),
-                'Test User 3',
-            ])
+            expect(result.structuredContent.conversation.archived).toBe(true)
         })
 
         it('should load conversation without participants when includeParticipants is false', async () => {
@@ -245,7 +267,8 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             )
 
             expect(result.structuredContent.conversation.userIds).toEqual([])
-            expect(result.structuredContent.conversation.participantNames).toBeUndefined()
+            // Participants left out of the result are left out of people too.
+            expect(result.structuredContent.people).toEqual([])
         })
 
         it('should filter messages by date range', async () => {
@@ -350,7 +373,7 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             )
             mockCommsApi.conversationMessages.getMessages.mockResolvedValue(messages)
             return loadConversation.execute(
-                { conversationId: TEST_IDS.CONVERSATION_1, limit: 50, includeParticipants: false },
+                { conversationId: TEST_IDS.CONVERSATION_1, limit: 50, includeParticipants: true },
                 mockCommsApi,
             )
         }
@@ -385,22 +408,17 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
                 userIds: [TEST_IDS.USER_3],
             })
-            expect(result.structuredContent.messages[0]?.reactions).toEqual([
-                {
-                    emoji: '1️⃣',
-                    count: 2,
-                    users: [
-                        { id: TEST_IDS.USER_1, name: 'Test User 1' },
-                        { id: TEST_IDS.USER_2, name: 'Test User 2' },
-                    ],
-                    reactedByMe: true,
-                },
-                {
-                    emoji: '2️⃣',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_3, name: 'Former Member' }],
-                    reactedByMe: false,
-                },
+            const { structuredContent } = result
+            expect(structuredContent.messages[0]?.reactions).toEqual([
+                { emoji: '1️⃣', userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2], reactedByMe: true },
+                { emoji: '2️⃣', userIds: [TEST_IDS.USER_3] },
+            ])
+            expect(structuredContent.messages[0]?.reactions[1]).not.toHaveProperty('reactedByMe')
+            // The reactor outside the conversation is named in people as well.
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+                { id: TEST_IDS.USER_3, name: 'Former Member' },
             ])
         })
 
@@ -427,8 +445,9 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             ])
 
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
-                { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_3 }], reactedByMe: false },
+                { emoji: '👍', userIds: [TEST_IDS.USER_3] },
             ])
+            expect(result.structuredContent.people).toEqual([])
         })
 
         it("keeps the participants' names when looking up the other reactors fails", async () => {
@@ -453,14 +472,12 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 }),
             ])
 
-            expect(result.structuredContent.messages[0]?.creatorName).toBe('Test User 2')
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+            ])
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
-                {
-                    emoji: '👍',
-                    count: 2,
-                    users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }, { id: TEST_IDS.USER_3 }],
-                    reactedByMe: true,
-                },
+                { emoji: '👍', userIds: [TEST_IDS.USER_1, TEST_IDS.USER_3], reactedByMe: true },
             ])
             expect(consoleError).toHaveBeenCalledWith(
                 `${LOAD_CONVERSATION}: failed to resolve reactor`,
@@ -486,8 +503,11 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             ])
 
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
-                { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }] },
+                { emoji: '👍', userIds: [TEST_IDS.USER_1] },
             ])
+            expect(result.structuredContent.messages[0]?.reactions[0]).not.toHaveProperty(
+                'reactedByMe',
+            )
             expect(consoleError).toHaveBeenCalledWith(
                 `${LOAD_CONVERSATION}: failed to resolve session user`,
                 { error: { name: 'Error', message: 'Service unavailable' } },

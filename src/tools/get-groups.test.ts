@@ -64,26 +64,16 @@ describe(`${GET_GROUPS} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'get_groups',
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                totalGroups: 2,
-                filteredGroups: 2,
-                groups: expect.arrayContaining([
-                    expect.objectContaining({
-                        id: TEST_IDS.GROUP_1,
-                        name: 'Product Automation',
-                        memberCount: 2,
-                    }),
-                    expect.objectContaining({
-                        id: TEST_IDS.GROUP_2,
-                        name: 'Engineering',
-                        memberCount: 1,
-                    }),
-                ]),
+                groups: [
+                    { id: TEST_IDS.GROUP_1, name: 'Product Automation', memberCount: 2 },
+                    { id: TEST_IDS.GROUP_2, name: 'Engineering', memberCount: 1 },
+                ],
             })
             expect(structuredContent.groups[0]).not.toHaveProperty('description')
             expect(structuredContent.groups[0]).not.toHaveProperty('userIds')
             expect(structuredContent.groups[0]).not.toHaveProperty('version')
             expect(structuredContent.groups[0]).not.toHaveProperty('members')
+            expect(structuredContent.groups[0]).not.toHaveProperty('workspaceId')
             expect(mockCommsApi.workspaceUsers.getWorkspaceUsers).not.toHaveBeenCalled()
         })
 
@@ -130,7 +120,6 @@ describe(`${GET_GROUPS} tool`, () => {
             expect(mockCommsApi.groups.getGroup).toHaveBeenCalledTimes(2)
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalGroups).toBe(2)
             expect(structuredContent.groups.map((group) => group.name)).toEqual([
                 'Product Automation',
                 'Marketing',
@@ -152,8 +141,6 @@ describe(`${GET_GROUPS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalGroups).toBe(3)
-            expect(structuredContent.filteredGroups).toBe(2)
             expect(structuredContent.groups.map((group) => group.name)).toEqual([
                 'Product Automation',
                 'Automation QA',
@@ -189,8 +176,6 @@ describe(`${GET_GROUPS} tool`, () => {
             expect(mockCommsApi.groups.getGroups).not.toHaveBeenCalled()
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalGroups).toBe(2)
-            expect(structuredContent.filteredGroups).toBe(1)
             expect(structuredContent.groups.map((group) => group.name)).toEqual([
                 'Product Automation',
             ])
@@ -205,8 +190,6 @@ describe(`${GET_GROUPS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalGroups).toBe(1)
-            expect(structuredContent.filteredGroups).toBe(0)
             expect(structuredContent.groups).toHaveLength(0)
         })
     })
@@ -395,8 +378,7 @@ describe(`${GET_GROUPS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalGroups).toBe(0)
-            expect(structuredContent.groups).toHaveLength(0)
+            expect(structuredContent).toEqual({ type: 'get_groups', groups: [] })
         })
     })
 
