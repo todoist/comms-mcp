@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { createMockConversation, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { fetchInbox } from './fetch-inbox.js'
+import { getUsers } from './get-users.js'
 
 // Mock the Comms API
 const mockCommsApi = vi.mocked(
@@ -23,6 +24,7 @@ const mockCommsApi = vi.mocked(
         },
         workspaceUsers: {
             getUsersByIds: vi.fn(),
+            getWorkspaceUsers: vi.fn(),
         },
     } as unknown as CommsApi,
     true,
@@ -829,17 +831,25 @@ describe(`${FETCH_INBOX} tool`, () => {
 
             const seen: string[] = []
             let cursor: string | undefined
-            for (let call = 0; call < 10; call++) {
+            let pages = 0
+            for (;;) {
+                // A cursor that never moves on would page forever: fail instead.
+                if (pages === 10) throw new Error(`Still paging after 10 pages: ${seen.join(', ')}`)
                 const result = await fetchInbox.execute(
                     { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, onlyUnread: false, cursor },
                     mockCommsApi,
                 )
+                pages++
                 seen.push(...result.structuredContent.threads.map((t) => t.id))
+                expect(result.structuredContent.hasMore).toBe(
+                    result.structuredContent.cursor ? true : undefined,
+                )
                 cursor = result.structuredContent.cursor
                 if (!cursor) break
             }
 
             expect(seen).toEqual([1, 2, 3, 4, 5, 6].map((i) => `thread-${i}`))
+            expect(pages).toBe(3)
         })
 
         it('should keep sinceDate and the unread filter on later pages', async () => {
@@ -905,10 +915,96 @@ describe(`${FETCH_INBOX} tool`, () => {
             expect(second.structuredContent.conversations).toEqual([])
         })
 
-        it('should reject a cursor when the other arguments changed', async () => {
-            serveInbox([thread(1, '2026-12-03T10:00:00Z'), thread(2, '2026-12-02T10:00:00Z')])
-            const first = await fetchInbox.execute(
-                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1, onlyUnread: false },
+        it.each([{ onlyUnread: true }, { workspaceId: TEST_IDS.WORKSPACE_2 }])(
+            'should reject a cursor when %o changed',
+            async (changed) => {
+                serveInbox([thread(1, '2026-12-03T10:00:00Z'), thread(2, '2026-12-02T10:00:00Z')])
+                const first = await fetchInbox.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1, onlyUnread: false },
+                    mockCommsApi,
+                )
+
+                await expect(
+                    fetchInbox.execute(
+                        {
+                            workspaceId: TEST_IDS.WORKSPACE_1,
+                            limit: 1,
+                            onlyUnread: false,
+                            cursor: first.structuredContent.cursor,
+                            ...changed,
+                        },
+                        mockCommsApi,
+                    ),
+                ).rejects.toThrow(
+                    '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
+                )
+            },
+        )
+
+        it('should refuse to page past more threads in one second than the API can leave out', async () => {
+            serveInbox(
+                Array.from({ length: 650 }, (_, i) =>
+                    makeInboxThread({
+                        id: `thread-${i}`,
+                        lastUpdated: new Date('2026-12-02T10:00:00Z'),
+                    }),
+                ),
+            )
+
+            await expect(
+                fetchInbox
+                    .execute(
+                        {
+                            workspaceId: TEST_IDS.WORKSPACE_1,
+                            limit: 100,
+                            onlyUnread: false,
+                            cursor: undefined,
+                        },
+                        mockCommsApi,
+                    )
+                    .then(async function walk(result): Promise<unknown> {
+                        const { cursor } = result.structuredContent
+                        if (!cursor) return result
+                        return walk(
+                            await fetchInbox.execute(
+                                {
+                                    workspaceId: TEST_IDS.WORKSPACE_1,
+                                    limit: 100,
+                                    onlyUnread: false,
+                                    cursor,
+                                },
+                                mockCommsApi,
+                            ),
+                        )
+                    }),
+            ).rejects.toThrow(
+                'Too many inbox threads share one last-updated second to page past. Call again without cursor and with an earlier untilDate.',
+            )
+        })
+
+        it('should reject a cursor from another tool', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue([
+                {
+                    id: 1,
+                    fullName: 'A',
+                    shortName: 'A',
+                    email: 'a@x.com',
+                    userType: 'USER',
+                    timezone: 'UTC',
+                    removed: false,
+                },
+                {
+                    id: 2,
+                    fullName: 'B',
+                    shortName: 'B',
+                    email: 'b@x.com',
+                    userType: 'USER',
+                    timezone: 'UTC',
+                    removed: false,
+                },
+            ] as never)
+            const users = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1 },
                 mockCommsApi,
             )
 
@@ -916,15 +1012,13 @@ describe(`${FETCH_INBOX} tool`, () => {
                 fetchInbox.execute(
                     {
                         workspaceId: TEST_IDS.WORKSPACE_1,
-                        limit: 1,
-                        onlyUnread: true,
-                        cursor: first.structuredContent.cursor,
+                        limit: 2,
+                        onlyUnread: false,
+                        cursor: users.structuredContent.cursor,
                     },
                     mockCommsApi,
                 ),
-            ).rejects.toThrow(
-                '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
-            )
+            ).rejects.toThrow('`cursor` is not a fetch-inbox cursor.')
         })
 
         it('should reject a cursor it did not issue', async () => {
