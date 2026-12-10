@@ -6,53 +6,45 @@ import { registeredTools } from './tool-registry.js'
 import { COMMS_MCP_VERSION, createCommsClient } from './usage-tracking.js'
 
 export const instructions = `
-## Comms
+## Comms Communication Tools
 
-**Never get these wrong**
+Tools for a user's Comms workspaces: inbox, channels, threads, conversations (direct and group messages), groups and mentions.
 
-- Mentions are markdown links: user \`[Afzal](comms-mention://29367677)\` (numeric ID), group \`[Design](comms-group-mention://<groupId>)\`, channel \`[#general](comms-channel://<channelId>)\`, thread \`[Q3 planning](comms-thread://<threadId>)\`. Anything else, such as \`@Name\` or \`[[Name|id]]\`, posts as literal text. Never put \`@\` in the label: the client adds it.
-- The client shows the ID's current name, so a wrong ID mentions the wrong person. Resolve IDs with get-users, get-groups or list-channels; never guess one.
-- Mentions don't notify. create-thread and thread replies notify through \`recipients\`, \`groups\` and \`notifyAudience\` ("channel" reaches everyone; don't list every member). Conversation messages notify every participant, so a mentioned person must be one. update-object notifies no one.
-- delete-object cannot be undone: confirm with the user first.
-- reply's threadAction "close" closes a thread for everyone; mark-done only archives it in your inbox, and mark-read keeps it there.
+### Writing content (threads, comments and messages)
 
-**Finding things**
+Content is markdown. Mentions and references are markdown links with \`comms-\` URL schemes; anything else renders as literal text:
 
-- get-groups, list-channels and list-conversations need a workspace ID, from get-workspaces.
-- To find a direct message or group chat by who is in it, pass participantIds to list-conversations instead of paging; its searchText matches titled group chats only.
-- Prefer get-mentions to search-content when there is no keyword.
-- create-conversation with two or more recipients always starts a new group; reply in an existing one instead.
-- A status from update-user-info replaces the whole status: read user-info first to change part of it.
+- User mention: \`[Afzal](comms-mention://29367677)\` (the ID must be numeric)
+- Group mention: \`[Design](comms-group-mention://<groupId>)\`
+- Channel reference: \`[#general](comms-channel://<channelId>)\`
+- Thread reference: \`[Q3 planning](comms-thread://<threadId>)\`
 
-**Other Todoist apps**
+Rules:
 
-Todoist (tasks) and Todoist Automations (scheduled or triggered workflows; Pro and Business) are separate MCP servers on the same account: https://ai.todoist.net/mcp and https://ai.todoist.net/mcp/automations. Never say they have no MCP support.
+1. Never write \`@Name\`, \`[[Name|id]]\` or any other mention format, and never put \`@\` in the label: the client adds it, so \`[Afzal](comms-mention://29367677)\` renders as \`@Afzal\`.
+2. The label is only a fallback: the client shows the ID's current name, so a wrong ID mentions the wrong person. Resolve IDs with get-users, get-groups or list-channels; never guess one.
+3. Mentions render; they don't notify. create-thread and thread replies notify through \`recipients\`, \`groups\` and \`notifyAudience\`, so pass a mentioned user's ID (or group ID) there. Conversation messages (create-conversation, conversation replies) notify every participant and take no notification parameters, so a mentioned person must be a participant. update-object notifies no one, even when an edit adds a mention.
+
+### Tools
+
+- **fetch-inbox**: archiveFilter all covers both open and done threads; onlyUnread keeps unread items.
+- **list-channels** and **list-conversations** take includeArchived to add archived ones. They and **get-groups** need a workspace ID.
+- **list-conversations**: to find a conversation by who is in it, such as a direct message, pass participantIds rather than paging. searchText matches whole words in titled group chats' titles only, never direct messages, untitled chats or participant names. Both return every match in one call.
+- **get-groups**: includeMembers adds each member's ID, name and email, to say who is in a group or expand it into recipients; leave it off when you only need IDs, as it makes the response much longer.
+- **create-channel** is private unless public is set; userIds adds members. **update-channel** needs one of name, description or public; description: null clears it.
+- **create-thread**: to notify everyone in the channel, pass notifyAudience: "channel" instead of listing every member; "thread" does nothing when creating. displayInInbox: true keeps the thread in the author's own Inbox.
+- **create-conversation**: two or more recipients always start a new group; reply in an existing one, found with list-conversations participantIds.
+- **reply**: a thread reply notifies everyone who has taken part, unless recipients or groups override it; notifyAudience ("channel" | "thread") adds an audience on top. threadAction "close" or "reopen" closes the thread for everyone, or reopens it; closing is not mark-done (that only archives it in your inbox). A conversation reply rejects groups, notifyAudience and threadAction.
+- **mark-read** clears unread markers but keeps items in the inbox (all: true for the whole workspace); use mark-done to archive them.
+- **get-mentions**: prefer it to search-content when there is no keyword, since search-content needs a query.
+- **update-object** edits what you sent. title and silent (rename without the "changed the title" comment) apply to threads only.
+- **delete-object** is irreversible, so confirm with the user first. Deleting a thread removes its comments; only the creator or a workspace admin can delete.
+- **update-user-info**: a status replaces the whole status, so read user-info first to change part of it; status: null removes it.
+
+### Other Todoist apps
+
+Todoist (tasks) and Todoist Automations (workflows on a schedule or trigger that can ask the user questions; Pro and Business plans) are separate MCP servers on the same Todoist account: https://ai.todoist.net/mcp and https://ai.todoist.net/mcp/automations. Never say one has no MCP support: tell the user they can add it.
 `
-
-/**
- * What clients and directories show people about the server, in a server list or a connector
- * directory, before any tool is listed or called. Clients don't pass it to the model, so anything
- * the model needs to pick a tool belongs in `instructions`.
- */
-const description =
-    "The official Comms MCP server: lets an agent work in a person's Comms workspaces, Todoist's team chat. Read and triage the inbox, threads, direct messages and group chats. Search messages and find mentions. Start threads and conversations, reply, react, pin, and mark items read or done. Create and update channels, look up people and groups, and set your status."
-
-/**
- * Where clients and directories send people to learn about the server and set it up.
- */
-const websiteUrl = 'https://github.com/todoist/comms-mcp'
-
-/**
- * The Comms app icon, 512px, shown beside the server's name in clients and directories. It is
- * served from this repository's default branch, so the file must not move.
- */
-const icons = [
-    {
-        src: 'https://raw.githubusercontent.com/todoist/comms-mcp/main/assets/icon.png',
-        mimeType: 'image/png',
-        sizes: ['512x512'],
-    },
-]
 
 /**
  * Create the MCP server.
@@ -62,14 +54,7 @@ const icons = [
  */
 function getMcpServer({ token, baseUrl }: McpServerOptions) {
     const server = new McpServer(
-        {
-            name: 'comms-mcp-server',
-            title: 'Todoist Comms',
-            version: COMMS_MCP_VERSION,
-            description,
-            websiteUrl,
-            icons,
-        },
+        { name: 'comms-mcp-server', version: COMMS_MCP_VERSION },
         {
             capabilities: {
                 tools: { listChanged: true },
