@@ -84,6 +84,7 @@ const listChannels = {
             limit: args.limit ?? DEFAULT_LIMIT,
             cursor,
             tool: ToolNames.LIST_CHANNELS,
+            filters: { workspaceId, includeArchived, searchText },
         })
         const structuredContent: ListChannelsStructured = {
             type: 'list_channels',
