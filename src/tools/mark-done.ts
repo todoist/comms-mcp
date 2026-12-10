@@ -8,25 +8,29 @@ import { type MarkDoneType, MarkDoneTypeSchema } from '../utils/target-types.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    type: MarkDoneTypeSchema.describe('The type of items to mark as done: thread or conversation.'),
+    type: MarkDoneTypeSchema.describe(
+        'Whether ids are threads or conversations (direct messages and group chats).',
+    ),
 
     // Individual IDs (thread/conversation IDs are strings)
     ids: z
         .array(z.string())
         .optional()
         .describe(
-            'Specific thread or conversation IDs to mark as done. Use this OR bulk selectors.',
+            'The threads or conversations, from fetch-inbox, list-threads or list-conversations. Use this or workspaceId and channelId.',
         ),
 
     // Bulk selectors (for threads only)
     workspaceId: z
         .number()
         .optional()
-        .describe('Mark all threads in this workspace as done (threads only).'),
+        .describe('Mark every thread in this workspace done, from get-workspaces (threads only).'),
     channelId: z
         .string()
         .optional()
-        .describe('Mark all threads in this channel as done (threads only).'),
+        .describe(
+            "Mark this channel's threads done, from list-channels (threads only). Archiving them also needs workspaceId.",
+        ),
 
     // Operations
     markRead: z.boolean().optional().describe('Mark items as read (default: true).'),
@@ -38,7 +42,7 @@ const ArgsSchema = {
         .boolean()
         .optional()
         .describe(
-            'Clear all unread markers for workspace (threads only, requires workspaceId, default: false).',
+            'Instead of marking read and archiving, clear every unread marker in workspaceId (threads only, default: false).',
         ),
 }
 
@@ -71,7 +75,7 @@ type MarkDoneStructured = {
 const markDone = {
     name: ToolNames.MARK_DONE,
     description:
-        'Mark threads or conversations as done. Supports individual IDs or bulk operations (mark all in workspace/channel). For threads: can mark as read, archive in inbox, or clear all unread. For conversations: can mark as read and archive.',
+        'Mark threads or conversations done for you: by default each is marked read and archived out of your inbox. Other people are not affected, and nothing is deleted. With workspaceId (and channelId) instead of ids, it acts on every thread there at once. Returns which items succeeded or failed.',
     parameters: ArgsSchema,
     outputSchema: MarkDoneOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

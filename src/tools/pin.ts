@@ -6,16 +6,18 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
     targetType: PinTargetTypeSchema.describe(
-        'What to pin: a thread comment, or a conversation message.',
+        'What targetId is: a thread comment, or a conversation message.',
     ),
-    targetId: z.string().describe('The ID of the comment or message.'),
-    operation: z.enum(PIN_OPS).default('pin').describe('Whether to pin or unpin it.'),
+    targetId: z
+        .string()
+        .describe('The comment or message, from load-thread, load-conversation or search results.'),
+    operation: z.enum(PIN_OPS).default('pin').describe('pin it for everyone, or unpin it.'),
 }
 
 const pin = {
     name: ToolNames.PIN,
     description:
-        'Pin a thread comment or a conversation message, so it shows at the top for everyone in the thread or conversation, or unpin it.',
+        'Pin a thread comment or a conversation message, so it shows at the top for everyone in the thread or conversation, or unpin it. Returns when and by whom it was pinned, and its URL.',
     parameters: ArgsSchema,
     outputSchema: PinOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

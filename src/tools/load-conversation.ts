@@ -19,23 +19,20 @@ import {
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    conversationId: z.string().describe('The conversation ID to load.'),
+    conversationId: z
+        .string()
+        .describe(
+            'The direct message or group chat, from fetch-inbox, list-conversations, search results or a conversation URL.',
+        ),
     newerThanDate: z
         .string()
         .optional()
-        .describe('Get messages newer than this date (YYYY-MM-DD format).'),
+        .describe('Only messages posted after this UTC day (YYYY-MM-DD).'),
     olderThanDate: z
         .string()
         .optional()
-        .describe('Get messages older than this date (YYYY-MM-DD format).'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
-        .optional()
-        .default(30)
-        .describe('Maximum number of messages to return.'),
+        .describe('Only messages posted before this UTC day (YYYY-MM-DD).'),
+    limit: z.number().int().min(1).max(100).optional().default(30).describe('Messages per call.'),
     includeParticipants: z
         .boolean()
         .optional()

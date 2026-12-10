@@ -5,7 +5,7 @@ import { BuildLinkOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     conversationId: z
         .string()
         .optional()
@@ -15,7 +15,10 @@ const ArgsSchema = {
         .optional()
         .describe('The message ID (for specific message links within a conversation).'),
     channelId: z.string().optional().describe('The channel ID (for thread links in channels).'),
-    threadId: z.string().optional().describe('The thread ID (for thread/comment links).'),
+    threadId: z
+        .string()
+        .optional()
+        .describe('The thread to link to, or the thread holding commentId.'),
     commentId: z
         .string()
         .optional()
@@ -46,7 +49,7 @@ type BuildLinkStructured = {
 const buildLink = {
     name: ToolNames.BUILD_LINK,
     description:
-        'Build valid Comms URLs for threads, comments, conversations, or messages. Provide workspace_id and either (conversation_id + optional message_id) OR (thread_id + optional channel_id + optional comment_id).',
+        'Build a Comms URL to share a thread, comment, conversation or message. Pass workspaceId and either conversationId (plus messageId) or threadId (plus channelId, and commentId). Returns the URL, the kind of link and the IDs used.',
     parameters: ArgsSchema,
     outputSchema: BuildLinkOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

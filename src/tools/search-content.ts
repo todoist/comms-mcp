@@ -6,22 +6,27 @@ import { toRawSearchResults, toSearchResultItems } from '../utils/search-results
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    query: z.string().min(1).describe('The search query string.'),
-    workspaceId: z.number().describe('The workspace ID to search in.'),
-    channelIds: z.array(z.string()).optional().describe('Filter by channel IDs.'),
-    authorIds: z.array(z.number()).max(1).optional().describe('One author per call ([123]).'),
-    mentionSelf: z.boolean().optional().describe('Filter by mentions of current user.'),
+    query: z.string().min(1).describe('Words to search for.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
+    channelIds: z
+        .array(z.string())
+        .optional()
+        .describe('Only results from these channels, from list-channels.'),
+    authorIds: z
+        .array(z.number())
+        .max(1)
+        .optional()
+        .describe('Only results by this user, from get-users, e.g. [123].'),
+    mentionSelf: z.boolean().optional().describe('Only results that mention you.'),
     dateFrom: z.string().optional().describe('From this UTC day (YYYY-MM-DD).'),
     dateTo: z.string().optional().describe('Through this UTC day (YYYY-MM-DD).'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
+    limit: z.number().int().min(1).max(100).optional().default(30).describe('Results per page.'),
+    cursor: z
+        .string()
         .optional()
-        .default(30)
-        .describe('Maximum number of results to return.'),
-    cursor: z.string().optional().describe('Cursor for pagination.'),
+        .describe(
+            'Cursor for the next page, from the previous call. Pass the same other arguments with it.',
+        ),
 }
 
 type SearchContentStructured = SearchContentOutput
@@ -29,7 +34,7 @@ type SearchContentStructured = SearchContentOutput
 const searchContent = {
     name: ToolNames.SEARCH_CONTENT,
     description:
-        'Search across a workspace for threads, comments, and messages. Supports filtering by channels, author, dates, and mentions.',
+        "Search a workspace's threads, comments and messages by keyword, optionally by channel, author, date or mentions of you. Returns each match's text, author, date, URL and the IDs of its thread, comment, conversation or message, paged with cursor.",
     parameters: ArgsSchema,
     outputSchema: SearchContentOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

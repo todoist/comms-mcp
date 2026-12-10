@@ -8,7 +8,7 @@ import { ListThreadsOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to list threads from.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     channelId: z
         .string()
         .optional()
@@ -18,11 +18,11 @@ const ArgsSchema = {
     newerThanDate: z
         .string()
         .optional()
-        .describe('Only threads last active on or after this date (YYYY-MM-DD).'),
+        .describe('Only threads last active on or after this UTC day (YYYY-MM-DD).'),
     olderThanDate: z
         .string()
         .optional()
-        .describe('Only threads last active before this date (YYYY-MM-DD).'),
+        .describe('Only threads last active before this UTC day (YYYY-MM-DD).'),
     limit: z
         .number()
         .int()

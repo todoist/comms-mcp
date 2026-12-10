@@ -7,7 +7,7 @@ import { ToolNames } from '../utils/tool-names.js'
 import { getChannelListData, type ChannelListData } from './channel-output.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to list channels from.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     includeArchived: z
         .boolean()
         .optional()

@@ -7,13 +7,13 @@ import { quote } from '../utils/quote.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    channelId: z.string().describe('The ID of the channel to create the thread in.'),
-    title: z.string().min(1).describe('The title of the thread.'),
+    channelId: z.string().describe('The channel, from list-channels.'),
+    title: z.string().min(1).describe('Thread title, shown in the inbox and channel.'),
     content: z
         .string()
         .min(1)
         .describe(
-            'The content/body of the thread. Markdown. Mention people with the link syntax [Name](comms-mention://USER_ID) — e.g. [Afzal](comms-mention://29367677) — never @Name or [[Name|id]], which post as literal text. Do not put "@" in the label; the client adds it. Groups use [Name](comms-group-mention://GROUP_ID), channels [#name](comms-channel://CHANNEL_ID), threads [Title](comms-thread://THREAD_ID). Resolve IDs with get-users/get-groups/list-channels first. Mentioning inline does not notify anyone — also pass mentioned user IDs in recipients and mentioned group IDs in groups.',
+            'The first post of the thread, in Markdown. Mention people with the link syntax [Name](comms-mention://USER_ID) — e.g. [Afzal](comms-mention://29367677) — never @Name or [[Name|id]], which post as literal text. Do not put "@" in the label; the client adds it. Groups use [Name](comms-group-mention://GROUP_ID), channels [#name](comms-channel://CHANNEL_ID), threads [Title](comms-thread://THREAD_ID). Resolve IDs with get-users/get-groups/list-channels first. Mentioning inline does not notify anyone — also pass mentioned user IDs in recipients and mentioned group IDs in groups.',
         ),
     recipients: z
         .array(z.number())
@@ -44,7 +44,7 @@ const ArgsSchema = {
 const createThread = {
     name: ToolNames.CREATE_THREAD,
     description:
-        'Create a new thread in a workspace channel. Requires a channel ID, title, and content. Optionally notify specific users or groups.',
+        "Start a thread in a channel, notifying the channel's default audience unless recipients, groups or notifyAudience say otherwise. Returns the new thread with its ID, URL and who was notified.",
     parameters: ArgsSchema,
     outputSchema: CreateThreadOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

@@ -9,23 +9,16 @@ import { FetchInboxOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to fetch inbox for.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     sinceDate: z
         .string()
         .optional()
-        .describe('Optional date to get items since (YYYY-MM-DD format).'),
+        .describe('Only threads updated after this UTC day (YYYY-MM-DD).'),
     untilDate: z
         .string()
         .optional()
-        .describe('Optional date to get items until (YYYY-MM-DD format).'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
-        .optional()
-        .default(30)
-        .describe('Maximum number of threads to return.'),
+        .describe('Only threads updated before this UTC day (YYYY-MM-DD).'),
+    limit: z.number().int().min(1).max(100).optional().default(30).describe('Threads per page.'),
     onlyUnread: z.boolean().optional().default(false).describe('Only return unread items.'),
     cursor: z
         .string()

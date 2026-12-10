@@ -50,7 +50,7 @@ describeToolAnnotations({
             idempotentHint: true,
         },
         [ToolNames.GET_USERS]: {
-            title: 'Comms: Get Users',
+            title: 'Comms: Find People in a Workspace',
             readOnlyHint: true,
             destructiveHint: false,
             idempotentHint: true,
@@ -62,7 +62,7 @@ describeToolAnnotations({
             idempotentHint: true,
         },
         [ToolNames.GET_WORKSPACES]: {
-            title: 'Comms: Get Workspaces',
+            title: 'Comms: List Your Workspaces',
             readOnlyHint: true,
             destructiveHint: false,
             idempotentHint: true,

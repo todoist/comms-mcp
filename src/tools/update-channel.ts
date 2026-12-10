@@ -12,20 +12,25 @@ type PartialUpdateChannelArgs = {
 }
 
 const ArgsSchema = {
-    channelId: z.string().describe('The channel ID to update.'),
-    name: z.string().min(1).optional().describe('Optional new channel name.'),
+    channelId: z.string().describe('The channel, from list-channels.'),
+    name: z.string().min(1).optional().describe('New name shown in the channel list.'),
     description: z
         .string()
         .nullable()
         .optional()
         .describe('Optional new channel description. Pass null to clear the description.'),
-    public: z.boolean().optional().describe('Optional visibility update for the channel.'),
+    public: z
+        .boolean()
+        .optional()
+        .describe(
+            'true makes the channel public, so anyone in the workspace can find and join it; false makes it private to its members.',
+        ),
 }
 
 const updateChannel = {
     name: ToolNames.UPDATE_CHANNEL,
     description:
-        'Update a workspace channel. Pass channelId and at least one of name, description, or public. Pass description: null to clear the description.',
+        'Rename a channel, change its description or make it public or private; fields left out are kept. Pass at least one of name, description or public, and description: null to clear the description. Returns the updated channel.',
     parameters: ArgsSchema,
     outputSchema: UpdateChannelOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

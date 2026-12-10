@@ -8,7 +8,7 @@ import { ToolNames } from '../utils/tool-names.js'
 import { getConversationUrl } from '../utils/url-helpers.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to list conversations from.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     includeArchived: z
         .boolean()
         .optional()

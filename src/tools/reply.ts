@@ -18,14 +18,18 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
     targetType: ReplyTargetTypeSchema.describe(
-        'The type of object to reply to: thread (posts a comment) or conversation (posts a message).',
+        'thread posts a comment on a thread; conversation posts a message in a direct message or group chat.',
     ),
-    targetId: z.string().describe('The ID of the thread or conversation to reply to.'),
+    targetId: z
+        .string()
+        .describe(
+            'The thread or conversation, from fetch-inbox, list-threads, list-conversations or search results.',
+        ),
     content: z
         .string()
         .min(1)
         .describe(
-            'The content of the reply. Markdown. Mention people with the link syntax [Name](comms-mention://USER_ID) — e.g. [Afzal](comms-mention://29367677) — never @Name or [[Name|id]], which post as literal text. Do not put "@" in the label; the client adds it. Groups use [Name](comms-group-mention://GROUP_ID), channels [#name](comms-channel://CHANNEL_ID), threads [Title](comms-thread://THREAD_ID). Resolve IDs with get-users/get-groups/list-channels first. Mentioning inline does not notify anyone. For thread replies, also pass mentioned user IDs in recipients and group IDs in groups; conversation replies notify all participants automatically and take no notification parameters.',
+            'The reply, in Markdown. Mention people with the link syntax [Name](comms-mention://USER_ID) — e.g. [Afzal](comms-mention://29367677) — never @Name or [[Name|id]], which post as literal text. Do not put "@" in the label; the client adds it. Groups use [Name](comms-group-mention://GROUP_ID), channels [#name](comms-channel://CHANNEL_ID), threads [Title](comms-thread://THREAD_ID). Resolve IDs with get-users/get-groups/list-channels first. Mentioning inline does not notify anyone. For thread replies, also pass mentioned user IDs in recipients and group IDs in groups; conversation replies notify all participants automatically and take no notification parameters.',
         ),
     recipients: z
         .array(z.number())
@@ -171,7 +175,7 @@ async function markReadThroughReply(
 const reply = {
     name: ToolNames.REPLY,
     description:
-        'Post a reply to a thread (as a comment) or conversation (as a message), marking it read for you through the reply. Thread replies notify everyone who has interacted with the thread by default unless user recipients, groups, or a notifyAudience are provided. Pass threadAction to close or reopen the thread with the reply.',
+        "Post a reply to a thread (as a comment) or conversation (as a message), marking it read for you through the reply. Thread replies notify everyone who has interacted with the thread by default unless user recipients, groups, or a notifyAudience are provided. Pass threadAction to close or reopen the thread with the reply. Returns the reply's ID and URL and who was notified.",
     parameters: ArgsSchema,
     outputSchema: ReplyOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

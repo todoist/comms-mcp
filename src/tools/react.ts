@@ -7,14 +7,18 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
     targetType: ReactionTargetTypeSchema.describe(
-        'The type of object to react to: thread, comment, or message.',
+        'What targetId is: a thread, a thread comment, or a conversation message.',
     ),
-    targetId: z.string().describe('The ID of the thread, comment, or message to react to.'),
-    emoji: z.string().min(1).describe('The emoji to react with (e.g., "👍", "❤️", "🎉").'),
+    targetId: z
+        .string()
+        .describe(
+            'The thread, comment or message, from load-thread, load-conversation or search results.',
+        ),
+    emoji: z.string().min(1).describe('A Unicode emoji, e.g. 👍.'),
     operation: z
         .enum(['add', 'remove'])
         .default('add')
-        .describe('Whether to add or remove the reaction.'),
+        .describe('add your reaction, or remove the one you added.'),
 }
 
 type ReactStructured = {
@@ -30,7 +34,7 @@ type ReactStructured = {
 const react = {
     name: ToolNames.REACT,
     description:
-        'Add or remove an emoji reaction on a thread, comment, or conversation message. Use targetType to specify the type of object (thread, comment, or message) and targetId for the ID.',
+        "Add or remove your emoji reaction on a thread, comment or conversation message. Notifies no one. Returns the reaction and the target's URL.",
     parameters: ArgsSchema,
     outputSchema: ReactOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

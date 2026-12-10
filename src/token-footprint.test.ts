@@ -28,8 +28,10 @@ import { getMcpServer } from './mcp-server.js'
 // conversation in place of names on every item, took 556 off, to 14,449. Paging get-users and
 // list-channels, and letting list-channels find channels by name, added 216, to 14,665. Paging
 // fetch-inbox with a cursor, and saying unread conversations come with the first page only, added
-// 65: the fixed cost is 14,730, with the ratchet one token above it.
-const DEFAULT_TOKEN_BUDGET = 14_731
+// 65, to 14,730. Saying what each tool returns or changes, where each ID comes from, and what
+// mark-done touches, for directory review, added 200: the fixed cost is 14,930, with the ratchet
+// one token above it.
+const DEFAULT_TOKEN_BUDGET = 14_931
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),

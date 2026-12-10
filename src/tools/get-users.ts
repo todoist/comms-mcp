@@ -11,7 +11,7 @@ import { GetUsersOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to get users from.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     userIds: z
         .array(z.number())
         .optional()
@@ -83,10 +83,15 @@ function toUserData(user: VisibleWorkspaceUser): UserData {
 const getUsers = {
     name: ToolNames.GET_USERS,
     description:
-        'Get users from a workspace. Lists workspace users a page at a time (follow hasMore with cursor), or returns specific users if userIds array is provided. Supports optional case-insensitive search filtering by name or email.',
+        "Find people in a workspace to get their user IDs for mentions, recipients and filters. Lists members a page at a time (follow hasMore with cursor), returns the users in userIds, or matches searchText against names and emails. Returns each user's ID, name, short name, email, role and time zone.",
     parameters: ArgsSchema,
     outputSchema: GetUsersOutputSchema.shape,
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    annotations: {
+        title: 'Comms: Find People in a Workspace',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+    },
     async execute(args, client) {
         const { workspaceId, userIds, searchText } = args
         if (userIds?.length && (args.limit !== undefined || args.cursor !== undefined)) {

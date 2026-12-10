@@ -19,23 +19,18 @@ import {
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    threadId: z.string().describe('The thread ID to load.'),
+    threadId: z
+        .string()
+        .describe('The thread, from fetch-inbox, list-threads, search results or a thread URL.'),
     newerThanDate: z
         .string()
         .optional()
-        .describe('Get comments newer than this date (YYYY-MM-DD format).'),
+        .describe('Only comments posted after this UTC day (YYYY-MM-DD).'),
     olderThanDate: z
         .string()
         .optional()
-        .describe('Get comments older than this date (YYYY-MM-DD format).'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
-        .optional()
-        .default(30)
-        .describe('Maximum number of comments to return.'),
+        .describe('Only comments posted before this UTC day (YYYY-MM-DD).'),
+    limit: z.number().int().min(1).max(100).optional().default(30).describe('Comments per call.'),
     includeParticipants: z
         .boolean()
         .optional()

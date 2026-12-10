@@ -23,15 +23,15 @@ const StatusArgsSchema = z.object({
         .min(1)
         .max(MAX_MESSAGE_LENGTH)
         .optional()
-        .describe('Omit for a status that is only an emoji.'),
-    emoji: z.string().trim().min(1).optional().describe('A Unicode emoji, such as 🏝️.'),
+        .describe('Status text. Omit for a status that is only an emoji.'),
+    emoji: z.string().trim().min(1).optional().describe('Emoji shown with the status, such as 🏝️.'),
     activeUntil: z
         .string()
         .trim()
         .min(1)
         .optional()
         .describe(
-            'When it ends: a future ISO 8601 timestamp with Z or an offset, e.g. 2026-11-10T00:00:00+00:00. Omit for no end.',
+            'When the status ends, with Z or an offset, e.g. 2026-11-10T00:00:00+00:00. Omit to keep it until changed.',
         ),
     pauseNotifications: z
         .boolean()
@@ -42,9 +42,14 @@ const StatusArgsSchema = z.object({
 
 // The password is left out on purpose: it is never changed through this server.
 const ArgsSchema = {
-    name: z.string().trim().min(1).optional().describe('Full name.'),
-    timezone: z.string().trim().min(1).optional().describe('IANA timezone, e.g. Europe/London.'),
-    lang: z.string().trim().min(1).optional().describe('Language code, e.g. en.'),
+    name: z.string().trim().min(1).optional().describe('Full name, shown to others in Comms.'),
+    timezone: z
+        .string()
+        .trim()
+        .min(1)
+        .optional()
+        .describe('IANA time zone name, e.g. Europe/London.'),
+    lang: z.string().trim().min(1).optional().describe('Interface language code, e.g. en.'),
     status: StatusArgsSchema.nullable()
         .optional()
         .describe(

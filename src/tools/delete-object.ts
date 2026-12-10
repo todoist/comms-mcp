@@ -9,11 +9,13 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
     targetType: DeleteTargetTypeSchema.describe(
-        'The type of object to delete: thread, comment, or message.',
+        'What targetId is: a thread, a thread comment, or a conversation message.',
     ),
     targetId: z
         .string()
-        .describe('The ID of the thread, comment, or conversation message to delete.'),
+        .describe(
+            'The thread, comment or message to delete, from load-thread, load-conversation or search results.',
+        ),
 }
 
 type Args = z.infer<z.ZodObject<typeof ArgsSchema>>
@@ -90,7 +92,7 @@ async function describeDeletion(
 const deleteObject = {
     name: ToolNames.DELETE_OBJECT,
     description:
-        'Permanently delete a Comms object. `targetType: "thread"` deletes a thread (and all of its comments); `"comment"` deletes a single thread comment; `"message"` deletes a direct/group conversation message. Always pass `targetId`. Deletion is irreversible — confirm with the user before invoking. Note: the Comms API only allows deletion by the object\'s creator or a workspace admin; the call will be rejected otherwise.',
+        "Permanently delete a thread with all its comments, a single comment, or a conversation message. It cannot be undone, so confirm with the user first. Only the creator or a workspace admin can delete. Returns the deleted object's ID.",
     parameters: ArgsSchema,
     outputSchema: DeleteObjectOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

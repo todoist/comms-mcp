@@ -6,20 +6,25 @@ import { toRawSearchResults, toSearchResultItems } from '../utils/search-results
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to search in.'),
-    channelIds: z.array(z.string()).optional().describe('Filter by channel IDs.'),
-    authorIds: z.array(z.number()).max(1).optional().describe('One author per call ([123]).'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
+    channelIds: z
+        .array(z.string())
+        .optional()
+        .describe('Only results from these channels, from list-channels.'),
+    authorIds: z
+        .array(z.number())
+        .max(1)
+        .optional()
+        .describe('Only results by this user, from get-users, e.g. [123].'),
     dateFrom: z.string().optional().describe('From this UTC day (YYYY-MM-DD).'),
     dateTo: z.string().optional().describe('Through this UTC day (YYYY-MM-DD).'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(100)
+    limit: z.number().int().min(1).max(100).optional().default(30).describe('Results per page.'),
+    cursor: z
+        .string()
         .optional()
-        .default(30)
-        .describe('Maximum number of results to return.'),
-    cursor: z.string().optional().describe('Cursor for pagination.'),
+        .describe(
+            'Cursor for the next page, from the previous call. Pass the same other arguments with it.',
+        ),
 }
 
 type GetMentionsStructured = GetMentionsOutput
@@ -27,7 +32,7 @@ type GetMentionsStructured = GetMentionsOutput
 const getMentions = {
     name: ToolNames.GET_MENTIONS,
     description:
-        'Fetch threads, comments, and messages that mention the current user. Supports filtering by channel, author, and date range. Use this instead of search-content when no keyword query is needed.',
+        "Fetch threads, comments and messages that mention you, optionally by channel, author or date, with no keyword needed. Returns each one's text, author, date, URL and IDs, paged with cursor.",
     parameters: ArgsSchema,
     outputSchema: GetMentionsOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

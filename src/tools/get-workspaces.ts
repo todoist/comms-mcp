@@ -131,10 +131,15 @@ async function generateWorkspacesList(client: CommsApi): Promise<GetWorkspacesSt
 const getWorkspaces = {
     name: ToolNames.GET_WORKSPACES,
     description:
-        'Get all workspaces that the user belongs to. Returns a list of workspaces with their IDs, names, creators, creation dates, default conversation, and plan information.',
+        "List the workspaces the user belongs to: each one's ID, which most tools need, name, creator, creation date, URL, default conversation and plan.",
     parameters: ArgsSchema,
     outputSchema: GetWorkspacesOutputSchema.shape,
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    annotations: {
+        title: 'Comms: List Your Workspaces',
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+    },
     async execute(_args, client) {
         return { structuredContent: await generateWorkspacesList(client) }
     },

@@ -13,11 +13,13 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
     targetType: UpdateTargetTypeSchema.describe(
-        'The type of object to update: thread, comment, or message.',
+        'What targetId is: a thread, a thread comment, or a conversation message.',
     ),
     targetId: z
         .string()
-        .describe('The ID of the thread, comment, or conversation message to update.'),
+        .describe(
+            'The thread, comment or message to edit, from load-thread, load-conversation or search results. Only your own can be edited.',
+        ),
     content: z
         .string()
         .min(1)
@@ -144,7 +146,7 @@ async function updateMessageBranch(args: Args, client: CommsApi): Promise<Branch
 const updateObject = {
     name: ToolNames.UPDATE_OBJECT,
     description:
-        'Update an existing Comms object. `targetType: "thread"` updates a thread\'s title and/or body; `"comment"` updates a thread comment\'s body; `"message"` updates a direct/group conversation message\'s body. Always pass `targetId`. `content` is required for `"comment"` and `"message"`; for `"thread"` it is optional as long as `title` is provided (i.e. a thread can be renamed without re-sending the body). `title` is only valid when `targetType` is `"thread"`.',
+        "Edit something you posted, replacing its text: a thread's title or body, a comment, or a conversation message. A thread can be renamed without sending content again; comments and messages need content. Notifies no one. Returns the edited object with its URL.",
     parameters: ArgsSchema,
     outputSchema: UpdateObjectOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

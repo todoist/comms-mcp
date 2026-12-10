@@ -10,7 +10,7 @@ import {
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
-    workspaceId: z.number().describe('The workspace ID to get groups from.'),
+    workspaceId: z.number().describe('The workspace, from get-workspaces.'),
     groupIds: z
         .array(z.string())
         .optional()
@@ -76,7 +76,7 @@ function toMembers(
 const getGroups = {
     name: ToolNames.GET_GROUPS,
     description:
-        'Get groups from a workspace. Retrieves all workspace groups by default, or specific groups if groupIds array is provided. Supports optional case-insensitive search filtering by group name. Set includeMembers to true to also list who belongs to each group. Use this before passing group IDs to tools that support group notifications.',
+        "Get a workspace's groups: all of them, the ones in groupIds, or those whose name matches searchText. Returns each group's ID, for group mentions and notifications, name and member count, or its members with includeMembers.",
     parameters: ArgsSchema,
     outputSchema: GetGroupsOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
