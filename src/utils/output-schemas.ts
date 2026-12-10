@@ -317,6 +317,8 @@ export const GetUsersOutputSchema = z.object({
             restricted: z.boolean().optional(),
         }),
     ),
+    hasMore: z.literal(true).optional(),
+    cursor: z.string().optional(),
 })
 
 /**
@@ -738,6 +740,8 @@ export const ListChannelsOutputSchema = z.object({
             color: z.number().optional(),
         }),
     ),
+    hasMore: z.literal(true).optional(),
+    cursor: z.string().optional(),
 })
 
 /**

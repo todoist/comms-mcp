@@ -105,6 +105,71 @@ describe(`${LIST_CHANNELS} tool`, () => {
         })
     })
 
+    describe('paging', () => {
+        function channels(count: number) {
+            return Array.from({ length: count }, (_, i) =>
+                createMockChannel({ id: `channel-${i}`, name: `Channel ${i}` }),
+            )
+        }
+
+        it('should return 30 channels by default, with a cursor for the rest', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(35))
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.channels).toHaveLength(30)
+            expect(result.structuredContent.hasMore).toBe(true)
+            expect(result.structuredContent.cursor).toEqual(expect.any(String))
+        })
+
+        it('should walk every channel once with limit and cursor', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
+
+            const seen: string[] = []
+            let cursor: string | undefined
+            do {
+                const result = await listChannels.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor },
+                    mockCommsApi,
+                )
+                seen.push(...result.structuredContent.channels.map((c) => c.id))
+                cursor = result.structuredContent.cursor
+            } while (cursor)
+
+            expect(seen).toEqual(channels(5).map((c) => c.id))
+        })
+
+        it('should leave out hasMore and cursor on the last page', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
+            expect(result.structuredContent).not.toHaveProperty('cursor')
+        })
+
+        it('should find channels by name or description before paging', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue([
+                ...channels(40),
+                createMockChannel({ id: 'design', name: 'Design Team' }),
+                createMockChannel({ id: 'ux', name: 'UX', description: 'Design reviews' }),
+            ])
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'design' },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.channels.map((c) => c.id)).toEqual(['design', 'ux'])
+        })
+    })
+
     describe('channel details', () => {
         it('should include description when present', async () => {
             mockCommsApi.channels.getChannels.mockResolvedValue([

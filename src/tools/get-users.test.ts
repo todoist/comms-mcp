@@ -214,6 +214,57 @@ describe(`${GET_USERS} tool`, () => {
         })
     })
 
+    describe('paging', () => {
+        function users(count: number) {
+            return Array.from({ length: count }, (_, i) =>
+                createMockWorkspaceUser({ id: 1000 + i, fullName: `User ${i}` }),
+            )
+        }
+
+        it('should return 30 users by default, with a cursor for the rest', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(35) as never)
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.users).toHaveLength(30)
+            expect(result.structuredContent.hasMore).toBe(true)
+            expect(result.structuredContent.cursor).toEqual(expect.any(String))
+        })
+
+        it('should walk every user once with limit and cursor', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(5) as never)
+
+            const seen: number[] = []
+            let cursor: string | undefined
+            do {
+                const result = await getUsers.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor },
+                    mockCommsApi,
+                )
+                seen.push(...result.structuredContent.users.map((u) => u.id))
+                cursor = result.structuredContent.cursor
+            } while (cursor)
+
+            expect(seen).toEqual([1000, 1001, 1002, 1003, 1004])
+        })
+
+        it('should return every requested user when userIds are given', async () => {
+            const requested = users(35)
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds(requested))
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, userIds: requested.map((u) => u.id) },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.users).toHaveLength(35)
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
+        })
+    })
+
     describe('search filtering', () => {
         it('should filter users by name (case-insensitive)', async () => {
             const mockUsers = [

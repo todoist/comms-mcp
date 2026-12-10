@@ -1,0 +1,39 @@
+import { pageByOffset } from './offset-page.js'
+
+const items = ['a', 'b', 'c', 'd', 'e']
+
+describe('pageByOffset', () => {
+    it('returns the first page with a cursor when more items remain', () => {
+        const page = pageByOffset(items, { limit: 2, tool: 'list-things' })
+
+        expect(page.items).toEqual(['a', 'b'])
+        expect(page.hasMore).toBe(true)
+        expect(page.cursor).toEqual(expect.any(String))
+    })
+
+    it('walks every item once, page by page', () => {
+        const seen: string[] = []
+        let cursor: string | undefined
+        do {
+            const page = pageByOffset(items, { limit: 2, cursor, tool: 'list-things' })
+            seen.push(...page.items)
+            cursor = page.cursor
+        } while (cursor)
+
+        expect(seen).toEqual(items)
+    })
+
+    it('leaves out the cursor on the last page', () => {
+        const page = pageByOffset(items, { limit: 5, tool: 'list-things' })
+
+        expect(page).toEqual({ items, hasMore: false })
+    })
+
+    it('rejects a cursor it did not issue, naming the tool', () => {
+        expect(() =>
+            pageByOffset(items, { limit: 2, cursor: 'nope', tool: 'list-things' }),
+        ).toThrow(
+            '`cursor` is not a list-things cursor. Pass the cursor from the previous page unchanged.',
+        )
+    })
+})
