@@ -18,13 +18,22 @@ describe('instructions', () => {
         expect(instructions.length).toBeLessThanOrEqual(4096)
     })
 
-    // A wrong mention reaches the wrong person, so the syntax comes before the tool guidance and
-    // survives any shorter limit.
-    it('give the mention syntax and its rules before the tool guidance', () => {
-        const lastRule = instructions.indexOf("3. Mentions render; they don't notify.")
+    // Platform compatibility checks warn past 2 KB of UTF-8, the point they hold Claude Code
+    // clients to, so the instructions stay under it.
+    it('fit within 2 KB of UTF-8', () => {
+        expect(Buffer.byteLength(instructions, 'utf8')).toBeLessThanOrEqual(2048)
+    })
 
-        expect(lastRule).toBeGreaterThan(-1)
-        expect(lastRule).toBeLessThan(instructions.indexOf('### Tools'))
+    // A wrong mention reaches the wrong person, and a client that truncates keeps the start, so
+    // the mention syntax and its rules come before any routing detail.
+    it('give the mention syntax and its rules before the tool guidance', () => {
+        const mentionSyntax = instructions.indexOf('comms-mention://')
+        const notifyRule = instructions.indexOf("Mentions don't notify.")
+
+        expect(mentionSyntax).toBeGreaterThan(-1)
+        expect(mentionSyntax).toBeLessThan(200)
+        expect(notifyRule).toBeGreaterThan(-1)
+        expect(notifyRule).toBeLessThan(instructions.indexOf('**Finding things**'))
     })
 
     // A model with only this server connected otherwise tells the user the other apps have no MCP
@@ -38,21 +47,49 @@ describe('instructions', () => {
 })
 
 describe('getMcpServer', () => {
-    it('reports the package version to clients', async () => {
+    async function getServerVersion() {
         const server = getMcpServer({ token: 'test-token' })
         const client = new Client({ name: 'test-client', version: '1.0.0' })
         const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
         await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
 
         try {
-            expect(client.getServerVersion()).toMatchObject({
-                name: 'comms-mcp-server',
-                version: packageVersion,
-            })
+            return client.getServerVersion()
         } finally {
             await client.close()
             await server.close()
         }
+    }
+
+    it('reports the package version to clients', async () => {
+        expect(await getServerVersion()).toMatchObject({
+            name: 'comms-mcp-server',
+            version: packageVersion,
+        })
+    })
+
+    // Clients and connector directories show these before any tool is listed or called.
+    it('gives clients a title, a description and a website', async () => {
+        expect(await getServerVersion()).toMatchObject({
+            title: 'Todoist Comms',
+            websiteUrl: 'https://github.com/todoist/comms-mcp',
+            description: expect.stringMatching(/^The official Comms MCP server: lets an agent/),
+        })
+    })
+
+    // Directories show the icon beside the server's name and want a vector or at least 128px. It
+    // is served from this repository, so moving the file breaks the link.
+    it('advertises a 512px icon that this repository serves', async () => {
+        const repoPrefix = 'https://raw.githubusercontent.com/todoist/comms-mcp/main/'
+        const { icons } = (await getServerVersion()) ?? {}
+
+        expect(icons).toEqual([
+            { src: `${repoPrefix}assets/icon.png`, mimeType: 'image/png', sizes: ['512x512'] },
+        ])
+        const iconPath = icons?.[0]?.src.slice(repoPrefix.length) ?? ''
+        const png = readFileSync(new URL(`../${iconPath}`, import.meta.url))
+        // A PNG's IHDR chunk holds its width and height at bytes 16 and 20.
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512])
     })
 })
 
