@@ -109,8 +109,10 @@ describe(`${FETCH_INBOX} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
                 newerThan: undefined,
                 olderThan: undefined,
-                limit: 50,
+                excludeThreadIds: undefined,
+                limit: 51,
                 archiveFilter: 'active',
+                onlyUnread: undefined,
             })
             expect(mockCommsApi.threads.getUnread).toHaveBeenCalledWith(TEST_IDS.WORKSPACE_1)
             expect(mockCommsApi.conversations.getUnread).toHaveBeenCalledWith(TEST_IDS.WORKSPACE_1)
@@ -146,7 +148,7 @@ describe(`${FETCH_INBOX} tool`, () => {
             })
         })
 
-        it('should ask the API for 30 items when no limit is given', async () => {
+        it('should ask the API for 30 items, and one more to tell if more remain, when no limit is given', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([])
             mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
             mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
@@ -157,20 +159,13 @@ describe(`${FETCH_INBOX} tool`, () => {
             await fetchInbox.execute(args, mockCommsApi)
 
             expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
-                expect.objectContaining({ limit: 30 }),
+                expect.objectContaining({ limit: 31 }),
             )
         })
 
-        it('should filter only unread items when requested', async () => {
+        it('should ask the API for unread threads only when requested', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([
                 makeInboxThread({ id: TEST_IDS.THREAD_1, title: 'Unread Thread' }),
-                makeInboxThread({
-                    id: TEST_IDS.THREAD_2,
-                    title: 'Read Thread',
-                    creator: TEST_IDS.USER_2,
-                    snippetCreator: TEST_IDS.USER_2,
-                    url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_2}/`,
-                }),
             ])
             mockCommsApi.threads.getUnread.mockResolvedValue({
                 data: [
@@ -191,8 +186,11 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
+            expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
+                expect.objectContaining({ onlyUnread: true }),
+            )
             expect(result.structuredContent.threads).toEqual([
-                expect.objectContaining({ id: TEST_IDS.THREAD_1, title: 'Unread Thread' }),
+                expect.objectContaining({ id: TEST_IDS.THREAD_1, isUnread: true }),
             ])
         })
 
@@ -752,6 +750,175 @@ describe(`${FETCH_INBOX} tool`, () => {
                 expect.objectContaining({ id: TEST_IDS.CONVERSATION_1, directMention: true }),
             )
             expect(conversations[1]).not.toHaveProperty('directMention')
+        })
+    })
+
+    describe('paging', () => {
+        // Answers getInbox the way the API does: newest first, `olderThan` inclusive
+        // and in whole seconds, `excludeThreadIds` applied before `limit`.
+        function serveInbox(all: ReturnType<typeof makeInboxThread>[]) {
+            const second = (date: Date) => Math.floor(date.getTime() / 1000)
+            mockCommsApi.inbox.getInbox.mockImplementation((async (args: {
+                olderThan?: Date
+                excludeThreadIds?: string[]
+                limit?: number
+            }) => {
+                const olderThan = args.olderThan
+                return all
+                    .filter((t) => !olderThan || second(t.lastUpdated as Date) <= second(olderThan))
+                    .filter((t) => !args.excludeThreadIds?.includes(t.id as string))
+                    .slice(0, args.limit)
+            }) as never)
+        }
+
+        function thread(index: number, lastUpdated: string) {
+            return makeInboxThread({
+                id: `thread-${index}`,
+                title: `Thread ${index}`,
+                lastUpdated: new Date(lastUpdated),
+            })
+        }
+
+        beforeEach(() => {
+            mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
+            mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+        })
+
+        it('should return limit threads with a cursor when more remain', async () => {
+            serveInbox([
+                thread(1, '2026-12-03T10:00:00Z'),
+                thread(2, '2026-12-02T10:00:00Z'),
+                thread(3, '2026-12-01T10:00:00Z'),
+            ])
+
+            const result = await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, onlyUnread: false },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.threads.map((t) => t.id)).toEqual([
+                'thread-1',
+                'thread-2',
+            ])
+            expect(result.structuredContent.hasMore).toBe(true)
+            expect(result.structuredContent.cursor).toEqual(expect.any(String))
+        })
+
+        it('should leave out hasMore and cursor on the last page', async () => {
+            serveInbox([thread(1, '2026-12-03T10:00:00Z'), thread(2, '2026-12-02T10:00:00Z')])
+
+            const result = await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, onlyUnread: false },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
+            expect(result.structuredContent).not.toHaveProperty('cursor')
+        })
+
+        it('should walk every thread once, even when several share a second across pages', async () => {
+            serveInbox([
+                thread(1, '2026-12-03T10:00:00Z'),
+                thread(2, '2026-12-02T10:00:00.100Z'),
+                thread(3, '2026-12-02T10:00:00.200Z'),
+                thread(4, '2026-12-02T10:00:00.300Z'),
+                thread(5, '2026-12-02T10:00:00.400Z'),
+                thread(6, '2026-12-01T10:00:00Z'),
+            ])
+
+            const seen: string[] = []
+            let cursor: string | undefined
+            for (let call = 0; call < 10; call++) {
+                const result = await fetchInbox.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, onlyUnread: false, cursor },
+                    mockCommsApi,
+                )
+                seen.push(...result.structuredContent.threads.map((t) => t.id))
+                cursor = result.structuredContent.cursor
+                if (!cursor) break
+            }
+
+            expect(seen).toEqual([1, 2, 3, 4, 5, 6].map((i) => `thread-${i}`))
+        })
+
+        it('should keep sinceDate and the unread filter on later pages', async () => {
+            serveInbox([thread(1, '2026-12-03T10:00:00Z'), thread(2, '2026-12-02T10:00:00Z')])
+            const first = await fetchInbox.execute(
+                {
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    sinceDate: '2026-11-01',
+                    limit: 1,
+                    onlyUnread: true,
+                },
+                mockCommsApi,
+            )
+
+            await fetchInbox.execute(
+                {
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    sinceDate: '2026-11-01',
+                    limit: 1,
+                    onlyUnread: true,
+                    cursor: first.structuredContent.cursor,
+                },
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.inbox.getInbox).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    newerThan: new Date('2026-11-01'),
+                    olderThan: new Date('2026-12-03T10:00:00Z'),
+                    excludeThreadIds: ['thread-1'],
+                    onlyUnread: true,
+                }),
+            )
+        })
+
+        it('should list unread conversations on the first page only', async () => {
+            serveInbox([thread(1, '2026-12-03T10:00:00Z'), thread(2, '2026-12-02T10:00:00Z')])
+            mockCommsApi.conversations.getUnread.mockResolvedValue({
+                data: [
+                    { conversationId: TEST_IDS.CONVERSATION_1, objIndex: 1, directMention: false },
+                ],
+                version: 1,
+            })
+            mockCommsApi.conversations.getConversation.mockResolvedValue(
+                createMockConversation({ userIds: [] }),
+            )
+            const first = await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1, onlyUnread: false },
+                mockCommsApi,
+            )
+
+            const second = await fetchInbox.execute(
+                {
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    limit: 1,
+                    onlyUnread: false,
+                    cursor: first.structuredContent.cursor,
+                },
+                mockCommsApi,
+            )
+
+            expect(first.structuredContent.conversations).toHaveLength(1)
+            expect(second.structuredContent.conversations).toEqual([])
+        })
+
+        it('should reject a cursor it did not issue', async () => {
+            await expect(
+                fetchInbox.execute(
+                    {
+                        workspaceId: TEST_IDS.WORKSPACE_1,
+                        limit: 2,
+                        onlyUnread: false,
+                        cursor: 'nope',
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow(
+                '`cursor` is not a fetch-inbox cursor. Pass the cursor from the previous page unchanged.',
+            )
         })
     })
 

@@ -221,6 +221,8 @@ export const FetchInboxOutputSchema = z.object({
             conversationUrl: z.string(),
         }),
     ),
+    hasMore: z.literal(true).optional(),
+    cursor: z.string().optional(),
 })
 
 /**
