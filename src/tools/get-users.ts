@@ -29,7 +29,7 @@ const ArgsSchema = {
         .max(200)
         .optional()
         .describe(
-            'Users per page when listing the workspace. Defaults to 30. Ignored with userIds, which returns every user asked for.',
+            'Users per page when listing the workspace. Defaults to 30. Not with userIds, which returns every user asked for.',
         ),
     cursor: z
         .string()
@@ -89,6 +89,11 @@ const getUsers = {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
         const { workspaceId, userIds, searchText } = args
+        if (userIds?.length && (args.limit !== undefined || args.cursor !== undefined)) {
+            throw new Error(
+                '`limit` and `cursor` do not apply with `userIds`: it returns every user asked for in one call.',
+            )
+        }
 
         let users: VisibleWorkspaceUser[]
         if (!userIds || userIds.length === 0) {

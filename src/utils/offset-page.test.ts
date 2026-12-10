@@ -36,4 +36,12 @@ describe('pageByOffset', () => {
             '`cursor` is not a list-things cursor. Pass the cursor from the previous page unchanged.',
         )
     })
+
+    it("rejects another tool's cursor", () => {
+        const { cursor } = pageByOffset(items, { limit: 2, tool: 'list-others' })
+
+        expect(() => pageByOffset(items, { limit: 2, cursor, tool: 'list-things' })).toThrow(
+            '`cursor` is not a list-things cursor. Pass the cursor from the previous page unchanged.',
+        )
+    })
 })

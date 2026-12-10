@@ -263,6 +263,38 @@ describe(`${GET_USERS} tool`, () => {
             expect(result.structuredContent.users).toHaveLength(35)
             expect(result.structuredContent).not.toHaveProperty('hasMore')
         })
+
+        it.each([{ limit: 10 }, { cursor: 'abc' }])(
+            'should reject %o with userIds, which returns every user in one call',
+            async (paging) => {
+                await expect(
+                    getUsers.execute(
+                        {
+                            workspaceId: TEST_IDS.WORKSPACE_1,
+                            userIds: [TEST_IDS.USER_1],
+                            ...paging,
+                        },
+                        mockCommsApi,
+                    ),
+                ).rejects.toThrow(
+                    '`limit` and `cursor` do not apply with `userIds`: it returns every user asked for in one call.',
+                )
+                expect(mockCommsApi.workspaceUsers.getUsersByIds).not.toHaveBeenCalled()
+            },
+        )
+
+        it('should search every user before paging', async () => {
+            const all = [...users(40), createMockWorkspaceUser({ id: 2000, fullName: 'Zed Late' })]
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(all as never)
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'zed' },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.users.map((u) => u.id)).toEqual([2000])
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
+        })
     })
 
     describe('search filtering', () => {

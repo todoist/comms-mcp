@@ -4,12 +4,12 @@ import { z } from 'zod'
 // workspace doesn't cost the model every item in one call. The cursor is an
 // opaque offset into the same list.
 
-const OffsetCursorSchema = z.object({ offset: z.number().int().min(0) })
+const OffsetCursorSchema = z.object({ tool: z.string(), offset: z.number().int().min(0) })
 
 type OffsetPage<T> = { items: T[]; hasMore: boolean; cursor?: string }
 
-function encodeCursor(offset: number): string {
-    return Buffer.from(JSON.stringify({ offset })).toString('base64url')
+function encodeCursor(tool: string, offset: number): string {
+    return Buffer.from(JSON.stringify({ tool, offset })).toString('base64url')
 }
 
 function decodeCursor(cursor: string, tool: string): number {
@@ -21,7 +21,8 @@ function decodeCursor(cursor: string, tool: string): number {
         throw new Error(message)
     }
     const parsed = OffsetCursorSchema.safeParse(decoded)
-    if (!parsed.success) {
+    // A cursor from another tool's list would point into the wrong list.
+    if (!parsed.success || parsed.data.tool !== tool) {
         throw new Error(message)
     }
     return parsed.data.offset
@@ -41,6 +42,6 @@ export function pageByOffset<T>(
     return {
         items: items.slice(offset, end),
         hasMore,
-        ...(hasMore ? { cursor: encodeCursor(end) } : {}),
+        ...(hasMore ? { cursor: encodeCursor(tool, end) } : {}),
     }
 }
