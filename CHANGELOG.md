@@ -1,3 +1,9 @@
+## [15.1.0](https://github.com/todoist/comms-mcp/compare/v15.0.0...v15.1.0) (2026-12-10)
+
+### Features
+
+* advertise server title, description, website and icon, and trim instructions to 2 KB ([#145](https://github.com/todoist/comms-mcp/issues/145)) ([a2fcc22](https://github.com/todoist/comms-mcp/commit/a2fcc2201727097b0f364f17bd33bee4f38d6fd9))
+
 ## [15.0.0](https://github.com/todoist/comms-mcp/compare/v14.0.0...v15.0.0) (2026-12-08)
 
 ### ⚠ BREAKING CHANGES
