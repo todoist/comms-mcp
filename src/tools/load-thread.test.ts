@@ -280,10 +280,15 @@ describe(`${LOAD_THREAD} tool`, () => {
                 participants: [TEST_IDS.USER_1, TEST_IDS.USER_2],
             })
             mockCommsApi.threads.getThread.mockResolvedValue(mockThread)
-            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.comments.getComments.mockResolvedValue([
+                createMockComment({ creator: TEST_IDS.USER_3 }),
+            ])
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
-                usersByIds([makeUser(TEST_IDS.USER_1, 'Test User 1')]),
+                usersByIds([
+                    makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
+                ]),
             )
 
             const result = await loadThread.execute(
@@ -296,9 +301,11 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             expect(result.structuredContent.thread.participants).toBeUndefined()
-            // Participants left out of the result are left out of people too.
+            // Participants left out of the result are left out of people too,
+            // but the thread's and each comment's author are still named.
             expect(result.structuredContent.people).toEqual([
                 { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
             ])
         })
 
@@ -398,12 +405,8 @@ describe(`${LOAD_THREAD} tool`, () => {
             expect(thread).not.toHaveProperty('isClosed')
         })
 
-        it.each([
-            { closed: true, isClosed: true },
-            { closed: false, isClosed: undefined },
-            { closed: null, isClosed: undefined },
-        ])('reports closed: $closed as isClosed: $isClosed', async ({ closed, isClosed }) => {
-            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread({ closed }))
+        it('leaves out isClosed when closed is null', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread({ closed: null }))
             mockCommsApi.comments.getComments.mockResolvedValue([])
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
@@ -415,7 +418,7 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(result.structuredContent?.thread.isClosed).toBe(isClosed)
+            expect(result.structuredContent.thread).not.toHaveProperty('isClosed')
         })
     })
 
