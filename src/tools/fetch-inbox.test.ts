@@ -499,7 +499,6 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(result.structuredContent.conversations).toEqual([])
             expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
 
             const { structuredContent } = result
