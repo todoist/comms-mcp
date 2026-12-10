@@ -22,9 +22,11 @@ import { getMcpServer } from './mcp-server.js'
 // one, the most the search API filters by, and saying so with an example added 14, to 14,898.
 // Dropping fetch-inbox's raw unreadThreads and unreadConversations for a directMention flag took 9
 // off, to 14,889. Dropping the prose summaries moved their warnings into a `notes` field on eight
-// tools, and gave load-conversation the participantNames only the prose had: 116 more, so the
-// fixed cost is 15,005, with the ratchet one token above it.
-const DEFAULT_TOKEN_BUDGET = 15_006
+// tools, and gave load-conversation the participantNames only the prose had: 116 more, to 15,005.
+// Trimming results to the fields that carry information, with one people list per thread or
+// conversation in place of names on every item, took 586 off: the fixed cost is 14,419, with the
+// ratchet one token above it.
+const DEFAULT_TOKEN_BUDGET = 14_420
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),
