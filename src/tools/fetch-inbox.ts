@@ -173,10 +173,10 @@ const fetchInbox = {
 
         // Load unread conversations if any exist
         const unreadConversations = unreadConversationsData.data
-        const unreadConversationIds = unreadConversations.map((uc) => uc.conversationId)
-        const directlyMentionedConversations = new Set(
-            unreadConversations.filter((uc) => uc.directMention).map((uc) => uc.conversationId),
+        const unreadConversationById = new Map(
+            unreadConversations.map((uc) => [uc.conversationId, uc]),
         )
+        const unreadConversationIds = [...unreadConversationById.keys()]
 
         let conversationsWithDetails: Array<{
             conversation: Conversation
@@ -307,7 +307,7 @@ const fetchInbox = {
                     userIds: conversation.userIds,
                     participantNames,
                     isUnread: cd.isUnread,
-                    ...(directlyMentionedConversations.has(conversation.id)
+                    ...(unreadConversationById.get(conversation.id)?.directMention
                         ? { directMention: true as const }
                         : {}),
                     conversationUrl:
