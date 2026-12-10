@@ -238,6 +238,7 @@ describe(`${GET_USERS} tool`, () => {
             mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(5) as never)
 
             const seen: number[] = []
+            const pageSizes: number[] = []
             let cursor: string | undefined
             do {
                 const result = await getUsers.execute(
@@ -245,10 +246,31 @@ describe(`${GET_USERS} tool`, () => {
                     mockCommsApi,
                 )
                 seen.push(...result.structuredContent.users.map((u) => u.id))
+                pageSizes.push(result.structuredContent.users.length)
                 cursor = result.structuredContent.cursor
             } while (cursor)
 
+            expect(pageSizes).toEqual([2, 2, 1])
             expect(seen).toEqual([1000, 1001, 1002, 1003, 1004])
+        })
+
+        it('should reject a cursor when searchText changed', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(5) as never)
+            const first = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, searchText: 'user' },
+                mockCommsApi,
+            )
+
+            await expect(
+                getUsers.execute(
+                    {
+                        workspaceId: TEST_IDS.WORKSPACE_1,
+                        limit: 2,
+                        cursor: first.structuredContent.cursor,
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('`cursor` came from a call with other arguments.')
         })
 
         it('should return every requested user when userIds are given', async () => {

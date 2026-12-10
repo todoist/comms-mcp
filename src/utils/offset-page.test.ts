@@ -37,6 +37,25 @@ describe('pageByOffset', () => {
         )
     })
 
+    it('rejects a cursor issued for other filters', () => {
+        const { cursor } = pageByOffset(items, {
+            limit: 2,
+            tool: 'list-things',
+            filters: { searchText: 'a' },
+        })
+
+        expect(() =>
+            pageByOffset(items, {
+                limit: 2,
+                cursor,
+                tool: 'list-things',
+                filters: { searchText: 'b' },
+            }),
+        ).toThrow(
+            '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
+        )
+    })
+
     it("rejects another tool's cursor", () => {
         const { cursor } = pageByOffset(items, { limit: 2, tool: 'list-others' })
 

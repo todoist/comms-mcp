@@ -16,7 +16,7 @@ const ArgsSchema = {
         .array(z.number())
         .optional()
         .describe(
-            'Optional array of specific user IDs to fetch. If not provided or empty array, fetches all workspace users.',
+            'Optional array of specific user IDs to fetch. If not provided or empty array, lists workspace users a page at a time.',
         ),
     searchText: z
         .string()
@@ -127,6 +127,7 @@ const getUsers = {
                   limit: args.limit ?? DEFAULT_LIMIT,
                   cursor: args.cursor,
                   tool: ToolNames.GET_USERS,
+                  filters: { workspaceId, searchText },
               })
         const structuredContent: GetUsersStructured = {
             type: 'get_users',

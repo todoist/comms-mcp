@@ -27,9 +27,9 @@ import { getMcpServer } from './mcp-server.js'
 // conversation in place of names on every item, took 556 off, to 14,449. Saying that load-thread and
 // load-conversation return the newest items, with hasMore when older ones match, added 82, and the
 // cursor that pages back through them 68 more, to 14,599. Paging get-users and list-channels, and
-// letting list-channels find channels by name, added 214: the fixed cost is 14,813, with the ratchet
+// letting list-channels find channels by name, added 216: the fixed cost is 14,815, with the ratchet
 // one token above it.
-const DEFAULT_TOKEN_BUDGET = 14_814
+const DEFAULT_TOKEN_BUDGET = 14_816
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),

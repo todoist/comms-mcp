@@ -7,6 +7,7 @@ import {
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
+import { getUsers } from './get-users.js'
 import { listChannels } from './list-channels.js'
 
 const mockCommsApi = vi.mocked(
@@ -16,6 +17,7 @@ const mockCommsApi = vi.mocked(
         },
         workspaceUsers: {
             getUsersByIds: vi.fn(),
+            getWorkspaceUsers: vi.fn(),
         },
     } as unknown as CommsApi,
     true,
@@ -129,6 +131,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
             mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
 
             const seen: string[] = []
+            const pageSizes: number[] = []
             let cursor: string | undefined
             do {
                 const result = await listChannels.execute(
@@ -136,10 +139,66 @@ describe(`${LIST_CHANNELS} tool`, () => {
                     mockCommsApi,
                 )
                 seen.push(...result.structuredContent.channels.map((c) => c.id))
+                pageSizes.push(result.structuredContent.channels.length)
                 cursor = result.structuredContent.cursor
             } while (cursor)
 
+            expect(pageSizes).toEqual([2, 2, 1])
             expect(seen).toEqual(channels(5).map((c) => c.id))
+        })
+
+        it('should reject a cursor from get-users', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(
+                Array.from({ length: 3 }, (_, i) => ({
+                    id: 1000 + i,
+                    fullName: `User ${i}`,
+                    shortName: `User ${i}`,
+                    email: `user${i}@example.com`,
+                    userType: 'USER',
+                    timezone: 'UTC',
+                    removed: false,
+                })) as never,
+            )
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
+            const users = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1 },
+                mockCommsApi,
+            )
+
+            await expect(
+                listChannels.execute(
+                    {
+                        workspaceId: TEST_IDS.WORKSPACE_1,
+                        limit: 2,
+                        cursor: users.structuredContent.cursor,
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('`cursor` is not a list-channels cursor.')
+        })
+
+        it('should reject a cursor when searchText or includeArchived changed', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
+            const first = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, searchText: 'channel' },
+                mockCommsApi,
+            )
+            const { cursor } = first.structuredContent
+
+            for (const changed of [
+                {},
+                { searchText: 'other' },
+                { searchText: 'channel', includeArchived: true },
+            ]) {
+                await expect(
+                    listChannels.execute(
+                        { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor, ...changed },
+                        mockCommsApi,
+                    ),
+                ).rejects.toThrow(
+                    '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
+                )
+            }
         })
 
         it('should leave out hasMore and cursor on the last page', async () => {
