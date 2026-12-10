@@ -1,3 +1,9 @@
+## [15.1.1](https://github.com/todoist/comms-mcp/compare/v15.1.0...v15.1.1) (2026-12-10)
+
+### Bug Fixes
+
+* restore the longer Comms MCP instructions ([#148](https://github.com/todoist/comms-mcp/issues/148)) ([9f3636b](https://github.com/todoist/comms-mcp/commit/9f3636b8c6d0dc1b26d4d3f38fa826258eb9b291))
+
 ## [15.1.0](https://github.com/todoist/comms-mcp/compare/v15.0.0...v15.1.0) (2026-12-10)
 
 ### Features
