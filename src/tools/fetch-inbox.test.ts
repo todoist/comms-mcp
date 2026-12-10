@@ -1,6 +1,11 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import { extractTextContent, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
+import {
+    createMockConversation,
+    extractTextContent,
+    TEST_IDS,
+    usersByIds,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { fetchInbox } from './fetch-inbox.js'
 
@@ -745,21 +750,8 @@ describe(`${FETCH_INBOX} tool`, () => {
                 ],
                 version: 1,
             })
-            mockCommsApi.conversations.getConversation.mockImplementation(
-                (id: string) =>
-                    Promise.resolve({
-                        id,
-                        workspaceId: TEST_IDS.WORKSPACE_1,
-                        userIds: [TEST_IDS.USER_1],
-                        messageCount: 1,
-                        lastObjIndex: 1,
-                        snippet: '',
-                        snippetCreators: [],
-                        lastActive: new Date(),
-                        archived: false,
-                        created: new Date(),
-                        creator: TEST_IDS.USER_1,
-                    }) as never,
+            mockCommsApi.conversations.getConversation.mockImplementation((id: string) =>
+                Promise.resolve(createMockConversation({ id })),
             )
             mockCommsApi.workspaceUsers.getUsersByIds.mockResolvedValue({})
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
