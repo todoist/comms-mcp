@@ -6,6 +6,7 @@ import {
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
+import { pageByOffset } from '../utils/offset-page.js'
 import { GetUsersOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -21,6 +22,21 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe('Optional search text to filter users by name or email (case-insensitive).'),
+    limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe(
+            'Users per page when listing the workspace. Defaults to 30. Ignored with userIds, which returns every user asked for.',
+        ),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'Cursor for the next page, from the previous call. Pass the same other arguments with it.',
+        ),
 }
 
 type UserData = {
@@ -37,7 +53,11 @@ type UserData = {
 type GetUsersStructured = Record<string, unknown> & {
     type: 'get_users'
     users: UserData[]
+    hasMore?: true
+    cursor?: string
 }
+
+const DEFAULT_LIMIT = 30
 
 // A restricted profile carries no email, user type or timezone, so those stay
 // absent rather than being filled with a placeholder. Defaults are left out to
@@ -63,7 +83,7 @@ function toUserData(user: VisibleWorkspaceUser): UserData {
 const getUsers = {
     name: ToolNames.GET_USERS,
     description:
-        'Get users from a workspace. Retrieves all workspace users by default, or specific users if userIds array is provided. Supports optional case-insensitive search filtering by name or email.',
+        'Get users from a workspace. Lists workspace users a page at a time (follow hasMore with cursor), or returns specific users if userIds array is provided. Supports optional case-insensitive search filtering by name or email.',
     parameters: ArgsSchema,
     outputSchema: GetUsersOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -95,9 +115,18 @@ const getUsers = {
                 return nameMatch || emailMatch
             })
         }
+        // An explicit list of IDs comes back whole; listing the workspace is paged.
+        const page = userIds?.length
+            ? { items: matchedUsers, hasMore: false }
+            : pageByOffset(matchedUsers, {
+                  limit: args.limit ?? DEFAULT_LIMIT,
+                  cursor: args.cursor,
+                  tool: ToolNames.GET_USERS,
+              })
         const structuredContent: GetUsersStructured = {
             type: 'get_users',
-            users: matchedUsers.map(toUserData),
+            users: page.items.map(toUserData),
+            ...(page.hasMore ? { hasMore: true as const, cursor: page.cursor } : {}),
         }
 
         return { structuredContent }
