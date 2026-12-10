@@ -159,9 +159,8 @@ const loadConversation = {
                 workspaceId: conversation.workspaceId,
                 userIds: includeParticipants ? conversation.userIds : [],
                 participantNames: includeParticipants
-                    ? conversation.userIds
-                          .map((id) => userInfo.get(id)?.fullName)
-                          .filter((name): name is string => name !== undefined)
+                    ? // An unresolved name falls back to its ID, so names line up with userIds.
+                      conversation.userIds.map((id) => userInfo.get(id)?.fullName ?? String(id))
                     : undefined,
                 archived: conversation.archived,
                 lastActive: conversation.lastActive.toISOString(),
