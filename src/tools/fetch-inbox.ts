@@ -23,7 +23,7 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(50)
+        .default(30)
         .describe('Maximum number of items to return.'),
     onlyUnread: z.boolean().optional().default(false).describe('Only return unread items.'),
     archiveFilter: z
@@ -40,17 +40,16 @@ const ArgsSchema = {
 
 type FetchInboxStructured = {
     type: 'inbox_data'
-    workspaceId: number
     threads: Array<{
         id: string
         title: string
         channelId: string
         channelName?: string
         creator: number
-        isUnread: boolean
-        isArchived: boolean
-        isClosed: boolean
-        isStarred: boolean
+        isUnread?: true
+        isArchived?: true
+        isClosed?: true
+        isStarred?: true
         directMention?: true
         threadUrl: string
     }>
@@ -59,13 +58,9 @@ type FetchInboxStructured = {
         title: string
         userIds: number[]
         participantNames: string[]
-        isUnread: boolean
         directMention?: true
         conversationUrl: string
     }>
-    unreadCount: number
-    totalThreads: number
-    totalConversations: number
 }
 
 // Names the conversation by its participants, falling back to the ID when none
@@ -133,7 +128,7 @@ async function loadConversationDetails(
 const fetchInbox = {
     name: ToolNames.FETCH_INBOX,
     description:
-        'Fetch inbox view with threads, conversations, unread counts, and which unread items mention the user directly. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
+        'Fetch inbox view: threads, which of them are unread, unread conversations, and which unread items mention the user directly. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
     parameters: ArgsSchema,
     outputSchema: FetchInboxOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -210,17 +205,16 @@ const fetchInbox = {
 
         const structuredContent: FetchInboxStructured = {
             type: 'inbox_data',
-            workspaceId,
             threads: threads.map((t) => ({
                 id: t.id,
                 title: t.title,
                 channelId: t.channelId,
                 channelName: channelInfo[t.channelId]?.name,
                 creator: t.creator,
-                isUnread: t.isUnread,
-                isArchived: t.isArchived,
-                isClosed: t.closed,
-                isStarred: Boolean(t.isSaved),
+                ...(t.isUnread ? { isUnread: true as const } : {}),
+                ...(t.isArchived ? { isArchived: true as const } : {}),
+                ...(t.closed ? { isClosed: true as const } : {}),
+                ...(t.isSaved ? { isStarred: true as const } : {}),
                 ...(t.directMention ? { directMention: true as const } : {}),
                 threadUrl:
                     t.url ??
@@ -236,7 +230,6 @@ const fetchInbox = {
                         describeConversation(participantNames, conversation.id),
                     userIds: conversation.userIds,
                     participantNames,
-                    isUnread: cd.isUnread,
                     ...(unreadConversationById.get(conversation.id)?.directMention
                         ? { directMention: true as const }
                         : {}),
@@ -248,9 +241,6 @@ const fetchInbox = {
                         }),
                 }
             }),
-            unreadCount: unreadThreads.length,
-            totalThreads: threads.length,
-            totalConversations: conversationsWithDetails.length,
         }
 
         return { structuredContent }

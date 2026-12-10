@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { z } from 'zod'
 import { createMockConversation, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { fetchInbox } from './fetch-inbox.js'
@@ -118,26 +119,46 @@ describe(`${FETCH_INBOX} tool`, () => {
             // not per-thread, so the inbox stays cheap as it scales.
             expect(mockCommsApi.channels.getChannel).toHaveBeenCalledTimes(1)
 
-            const { structuredContent } = result
-            expect(structuredContent).toEqual(
-                expect.objectContaining({
-                    type: 'inbox_data',
-                    workspaceId: TEST_IDS.WORKSPACE_1,
-                    unreadCount: 1,
-                    totalThreads: 2,
-                    totalConversations: 0,
-                }),
+            // False flags, counts and the workspace echo are left out.
+            expect(result.structuredContent).toEqual({
+                type: 'inbox_data',
+                threads: [
+                    {
+                        id: TEST_IDS.THREAD_1,
+                        title: 'Test Thread 1',
+                        channelId: TEST_IDS.CHANNEL_1,
+                        channelName: 'Test Channel',
+                        creator: TEST_IDS.USER_1,
+                        isUnread: true,
+                        threadUrl: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/`,
+                    },
+                    {
+                        id: TEST_IDS.THREAD_2,
+                        title: 'Test Thread 2',
+                        channelId: TEST_IDS.CHANNEL_1,
+                        channelName: 'Test Channel',
+                        creator: TEST_IDS.USER_2,
+                        isStarred: true,
+                        threadUrl: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_2}/`,
+                    },
+                ],
+                conversations: [],
+            })
+        })
+
+        it('should ask the API for 30 items when no limit is given', async () => {
+            mockCommsApi.inbox.getInbox.mockResolvedValue([])
+            mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
+            mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
+            const args = z
+                .object(fetchInbox.parameters)
+                .parse({ workspaceId: TEST_IDS.WORKSPACE_1 })
+
+            await fetchInbox.execute(args, mockCommsApi)
+
+            expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
+                expect.objectContaining({ limit: 30 }),
             )
-            expect(structuredContent?.threads).toHaveLength(2)
-            expect(structuredContent?.conversations).toHaveLength(0)
-            const { threads } = structuredContent || {}
-            if (threads?.[0] && threads[1]) {
-                expect(threads[0].id).toBe(TEST_IDS.THREAD_1)
-                expect(threads[0].channelName).toBe('Test Channel')
-                expect(threads[0].threadUrl).toContain('comms.todoist.com')
-                expect(threads[0].isUnread).toBe(true)
-                expect(threads[1].isStarred).toBe(true)
-            }
         })
 
         it('should filter only unread items when requested', async () => {
@@ -185,9 +206,11 @@ describe(`${FETCH_INBOX} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(result.structuredContent).toEqual(
-                expect.objectContaining({ threads: [], conversations: [], totalThreads: 0 }),
-            )
+            expect(result.structuredContent).toEqual({
+                type: 'inbox_data',
+                threads: [],
+                conversations: [],
+            })
         })
 
         it('should filter by date range', async () => {
@@ -304,17 +327,12 @@ describe(`${FETCH_INBOX} tool`, () => {
             )
 
             const { structuredContent } = result
-            expect(structuredContent).toEqual(
-                expect.objectContaining({
-                    totalConversations: 2,
-                }),
-            )
             expect(structuredContent?.conversations).toHaveLength(2)
             const { conversations } = structuredContent || {}
             if (conversations?.[0] && conversations[1]) {
                 expect(conversations[0].id).toBe(TEST_IDS.CONVERSATION_1)
                 expect(conversations[0].participantNames).toEqual(['Alice', 'Bob'])
-                expect(conversations[0].isUnread).toBe(true)
+                expect(conversations[0]).not.toHaveProperty('isUnread')
                 expect(conversations[0].conversationUrl).toContain('comms.todoist.com')
                 expect(conversations[1].title).toBe('Project Discussion')
             }
@@ -502,7 +520,6 @@ describe(`${FETCH_INBOX} tool`, () => {
             expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
 
             const { structuredContent } = result
-            expect(structuredContent?.totalConversations).toBe(0)
             expect(structuredContent?.conversations).toHaveLength(0)
         })
 
@@ -557,12 +574,9 @@ describe(`${FETCH_INBOX} tool`, () => {
                     expect.objectContaining({ archiveFilter: 'active' }),
                 )
                 expect(result.structuredContent.threads).toEqual([
-                    expect.objectContaining({
-                        id: TEST_IDS.THREAD_1,
-                        title: 'Active Thread',
-                        isArchived: false,
-                    }),
+                    expect.objectContaining({ id: TEST_IDS.THREAD_1, title: 'Active Thread' }),
                 ])
+                expect(result.structuredContent.threads[0]).not.toHaveProperty('isArchived')
             })
 
             it('should return archived threads when requested', async () => {
@@ -627,17 +641,14 @@ describe(`${FETCH_INBOX} tool`, () => {
                     expect.objectContaining({ archiveFilter: 'all' }),
                 )
                 expect(result.structuredContent.threads).toEqual([
-                    expect.objectContaining({
-                        id: TEST_IDS.THREAD_1,
-                        title: 'Active Thread',
-                        isArchived: false,
-                    }),
+                    expect.objectContaining({ id: TEST_IDS.THREAD_1, title: 'Active Thread' }),
                     expect.objectContaining({
                         id: TEST_IDS.THREAD_2,
                         title: 'Archived Thread',
                         isArchived: true,
                     }),
                 ])
+                expect(result.structuredContent.threads[0]).not.toHaveProperty('isArchived')
             })
         })
     })
@@ -760,9 +771,10 @@ describe(`${FETCH_INBOX} tool`, () => {
             )
 
             expect(result.structuredContent?.threads).toEqual([
-                expect.objectContaining({ id: TEST_IDS.THREAD_1, isClosed: false }),
+                expect.objectContaining({ id: TEST_IDS.THREAD_1 }),
                 expect.objectContaining({ id: TEST_IDS.THREAD_2, isClosed: true }),
             ])
+            expect(result.structuredContent.threads[0]).not.toHaveProperty('isClosed')
         })
     })
 

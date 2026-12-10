@@ -97,7 +97,6 @@ const getGroups = {
                   .filter((g): g is NonNullable<typeof g> => g !== null)
                   .filter((group) => group.workspaceId === workspaceId)
             : await client.groups.getGroups(workspaceId)
-        const totalGroups = groups.length
 
         let filteredGroups = groups
         if (searchText) {
@@ -117,16 +116,12 @@ const getGroups = {
 
         const structuredContent: GetGroupsStructured = {
             type: 'get_groups',
-            workspaceId,
             groups: filteredGroups.map((group) => ({
                 id: group.id,
                 name: group.name,
-                workspaceId: group.workspaceId,
                 memberCount: group.userIds.length,
                 ...(includeMembers && { members: toMembers(group.userIds, memberLookup) }),
             })),
-            totalGroups,
-            filteredGroups: filteredGroups.length,
             ...(membersUnresolved && {
                 notes: [
                     'Member names could not be looked up (the workspace directory was unavailable), so members are listed by user ID only.',

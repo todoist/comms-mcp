@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { z } from 'zod'
 import { LoadThreadOutputSchema } from '../utils/output-schemas.js'
 import {
     createMockComment,
@@ -120,6 +121,10 @@ describe(`${LOAD_THREAD} tool`, () => {
                 }),
                 expect.not.objectContaining({ pinnedDate: expect.anything() }),
             ])
+            // The pinner is named, though they neither posted nor follow the thread.
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+            ])
         })
 
         it('should mark a deleted comment, and leave out its placeholder content', async () => {
@@ -194,23 +199,49 @@ describe(`${LOAD_THREAD} tool`, () => {
             expect(structuredContent?.thread.channelId).toBe(mockThread.channelId)
             expect(structuredContent?.thread.channelName).toBe('Test Channel')
             expect(structuredContent?.thread.workspaceId).toBe(mockThread.workspaceId)
-            expect(structuredContent?.thread.creatorName).toBe('Test User 1')
+            expect(structuredContent?.thread.creator).toBe(TEST_IDS.USER_1)
             expect(structuredContent?.thread.posted).toBe('2024-01-01T00:00:00.000Z')
+            expect(structuredContent?.thread.threadUrl).toBe(mockThread.url)
             expect(structuredContent?.comments).toHaveLength(2)
             const { comments } = structuredContent || {}
             if (comments?.[0]) {
                 expect(comments[0].id).toBe(TEST_IDS.COMMENT_1)
-                expect(comments[0].creatorName).toBe('Test User 1')
+                expect(comments[0].creator).toBe(TEST_IDS.USER_1)
                 expect(comments[0].posted).toBe('2024-01-01T00:00:00.000Z')
             }
             expect(structuredContent?.thread.participants).toEqual([
                 TEST_IDS.USER_1,
                 TEST_IDS.USER_2,
             ])
-            expect(structuredContent?.thread.participantNames).toEqual([
-                'Test User 1',
-                'Test User 2',
+            // Names live once, in people; nothing repeats them or the thread per comment.
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
             ])
+            expect(structuredContent.thread).not.toHaveProperty('creatorName')
+            expect(structuredContent.thread).not.toHaveProperty('participantNames')
+            for (const comment of structuredContent.comments) {
+                expect(comment).not.toHaveProperty('creatorName')
+                expect(comment).not.toHaveProperty('threadId')
+                expect(comment).not.toHaveProperty('commentUrl')
+            }
+        })
+
+        it('should ask the API for 30 comments when no limit is given', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const args = z.object(loadThread.parameters).parse({ threadId: TEST_IDS.THREAD_1 })
+            await loadThread.execute(args, mockCommsApi)
+
+            expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith({
+                threadId: TEST_IDS.THREAD_1,
+                newerThan: undefined,
+                olderThan: undefined,
+                limit: 30,
+            })
         })
 
         it('should fall back to a placeholder when a user cannot be resolved', async () => {
@@ -236,14 +267,12 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             const { structuredContent } = result
-            expect(structuredContent.thread.creatorName).toBe('Test User 1')
             expect(structuredContent.comments[0]).toEqual(
                 expect.objectContaining({ creator: TEST_IDS.USER_2 }),
             )
-            expect(structuredContent.comments[0]?.creatorName).toBeUndefined()
 
-            // Only names that actually resolved are reported as participants.
-            expect(structuredContent?.thread.participantNames).toEqual(['Test User 1'])
+            // Only names that actually resolved are listed.
+            expect(structuredContent.people).toEqual([{ id: TEST_IDS.USER_1, name: 'Test User 1' }])
         })
 
         it('should load thread without participants when includeParticipants is false', async () => {
@@ -267,7 +296,10 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             expect(result.structuredContent.thread.participants).toBeUndefined()
-            expect(result.structuredContent.thread.participantNames).toBeUndefined()
+            // Participants left out of the result are left out of people too.
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+            ])
         })
 
         it('should filter comments by date', async () => {
@@ -317,17 +349,59 @@ describe(`${LOAD_THREAD} tool`, () => {
                     id: TEST_IDS.THREAD_1,
                     title: 'Test Thread',
                     content: 'Test thread content',
-                    participantNames: ['Test User 1'],
+                    participants: [TEST_IDS.USER_1],
                 }),
             )
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+            ])
         })
     })
 
     describe('thread state', () => {
+        it('sends isArchived, inInbox and isClosed when true', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(
+                createMockThread({ isArchived: true, inInbox: true, closed: true }),
+            )
+            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const result = await loadThread.execute(
+                { threadId: TEST_IDS.THREAD_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.thread).toMatchObject({
+                isArchived: true,
+                inInbox: true,
+                isClosed: true,
+            })
+        })
+
+        it('leaves out isArchived, inInbox and isClosed when false', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(
+                createMockThread({ isArchived: false, inInbox: false, closed: false }),
+            )
+            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const result = await loadThread.execute(
+                { threadId: TEST_IDS.THREAD_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            const { thread } = result.structuredContent
+            expect(thread).not.toHaveProperty('isArchived')
+            expect(thread).not.toHaveProperty('inInbox')
+            expect(thread).not.toHaveProperty('isClosed')
+        })
+
         it.each([
             { closed: true, isClosed: true },
-            { closed: false, isClosed: false },
-            { closed: null, isClosed: false },
+            { closed: false, isClosed: undefined },
+            { closed: null, isClosed: undefined },
         ])('reports closed: $closed as isClosed: $isClosed', async ({ closed, isClosed }) => {
             mockCommsApi.threads.getThread.mockResolvedValue(createMockThread({ closed }))
             mockCommsApi.comments.getComments.mockResolvedValue([])
@@ -472,23 +546,17 @@ describe(`${LOAD_THREAD} tool`, () => {
             })
             const { structuredContent } = result
             expect(structuredContent.thread.reactions).toEqual([
-                {
-                    emoji: '👍',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_2, name: 'Test User 2' }],
-                    reactedByMe: false,
-                },
+                { emoji: '👍', userIds: [TEST_IDS.USER_2] },
             ])
+            expect(structuredContent.thread.reactions[0]).not.toHaveProperty('reactedByMe')
             expect(structuredContent.comments[0]?.reactions).toEqual([
-                {
-                    emoji: '1️⃣',
-                    count: 2,
-                    users: [
-                        { id: TEST_IDS.USER_1, name: 'Test User 1' },
-                        { id: TEST_IDS.USER_3, name: 'Test User 3' },
-                    ],
-                    reactedByMe: true,
-                },
+                { emoji: '1️⃣', userIds: [TEST_IDS.USER_1, TEST_IDS.USER_3], reactedByMe: true },
+            ])
+            // Reactors who are not participants are named in people as well.
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
             ])
         })
 
@@ -543,14 +611,12 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             const { structuredContent } = result
-            expect(structuredContent.thread.creatorName).toBe('Test User 1')
-            expect(structuredContent.comments[0]?.creatorName).toBe('Test User 2')
-            expect(structuredContent.thread.participantNames).toEqual([
-                'Test User 1',
-                'Test User 2',
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
             ])
             expect(structuredContent.thread.reactions).toEqual([
-                { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_3 }], reactedByMe: false },
+                { emoji: '👍', userIds: [TEST_IDS.USER_3] },
             ])
             expect(consoleError).toHaveBeenCalledWith(`${LOAD_THREAD}: failed to resolve reactor`, {
                 failed: 1,
@@ -589,18 +655,8 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             expect(result.structuredContent.comments[0]?.reactions).toEqual([
-                {
-                    emoji: '👍',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }],
-                    reactedByMe: true,
-                },
-                {
-                    emoji: '👀',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_2, name: 'Test User 2' }],
-                    reactedByMe: false,
-                },
+                { emoji: '👍', userIds: [TEST_IDS.USER_1], reactedByMe: true },
+                { emoji: '👀', userIds: [TEST_IDS.USER_2] },
             ])
         })
     })
