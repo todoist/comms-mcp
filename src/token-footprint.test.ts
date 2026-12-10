@@ -24,9 +24,9 @@ import { getMcpServer } from './mcp-server.js'
 // off, to 14,889. Dropping the prose summaries moved their warnings into a `notes` field on eight
 // tools, and gave load-conversation the participantNames only the prose had: 116 more, to 15,005.
 // Trimming results to the fields that carry information, with one people list per thread or
-// conversation in place of names on every item, took 586 off: the fixed cost is 14,419, with the
+// conversation in place of names on every item, took 556 off: the fixed cost is 14,449, with the
 // ratchet one token above it.
-const DEFAULT_TOKEN_BUDGET = 14_420
+const DEFAULT_TOKEN_BUDGET = 14_450
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),

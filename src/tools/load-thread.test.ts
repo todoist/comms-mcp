@@ -157,7 +157,7 @@ describe(`${LOAD_THREAD} tool`, () => {
 
         it('should load thread with comments and participants', async () => {
             const mockThread = createMockThread({
-                participants: [TEST_IDS.USER_1, TEST_IDS.USER_2],
+                participants: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
             })
             const mockComments = [
                 createMockComment({ id: TEST_IDS.COMMENT_1, creator: TEST_IDS.USER_1 }),
@@ -171,6 +171,7 @@ describe(`${LOAD_THREAD} tool`, () => {
                 usersByIds([
                     makeUser(TEST_IDS.USER_1, 'Test User 1'),
                     makeUser(TEST_IDS.USER_2, 'Test User 2'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
                 ]),
             )
 
@@ -212,11 +213,14 @@ describe(`${LOAD_THREAD} tool`, () => {
             expect(structuredContent?.thread.participants).toEqual([
                 TEST_IDS.USER_1,
                 TEST_IDS.USER_2,
+                TEST_IDS.USER_3,
             ])
             // Names live once, in people; nothing repeats them or the thread per comment.
+            // USER_3 is only a participant, so only the participants put them there.
             expect(structuredContent.people).toEqual([
                 { id: TEST_IDS.USER_1, name: 'Test User 1' },
                 { id: TEST_IDS.USER_2, name: 'Test User 2' },
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
             ])
             expect(structuredContent.thread).not.toHaveProperty('creatorName')
             expect(structuredContent.thread).not.toHaveProperty('participantNames')
@@ -287,6 +291,7 @@ describe(`${LOAD_THREAD} tool`, () => {
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
                 usersByIds([
                     makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                    makeUser(TEST_IDS.USER_2, 'Test User 2'),
                     makeUser(TEST_IDS.USER_3, 'Test User 3'),
                 ]),
             )
