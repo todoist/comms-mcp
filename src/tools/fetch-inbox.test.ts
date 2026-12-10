@@ -905,6 +905,28 @@ describe(`${FETCH_INBOX} tool`, () => {
             expect(second.structuredContent.conversations).toEqual([])
         })
 
+        it('should reject a cursor when the other arguments changed', async () => {
+            serveInbox([thread(1, '2026-12-03T10:00:00Z'), thread(2, '2026-12-02T10:00:00Z')])
+            const first = await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1, onlyUnread: false },
+                mockCommsApi,
+            )
+
+            await expect(
+                fetchInbox.execute(
+                    {
+                        workspaceId: TEST_IDS.WORKSPACE_1,
+                        limit: 1,
+                        onlyUnread: true,
+                        cursor: first.structuredContent.cursor,
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow(
+                '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
+            )
+        })
+
         it('should reject a cursor it did not issue', async () => {
             await expect(
                 fetchInbox.execute(
