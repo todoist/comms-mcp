@@ -76,6 +76,8 @@ type FetchInboxStructured = {
 // so the cursor also carries every thread already returned in that second.
 const InboxCursorSchema = z.object({
     tool: z.literal(ToolNames.FETCH_INBOX),
+    // The arguments that shape the inbox list, so a cursor can't page a different one.
+    filters: z.string(),
     olderThan: z.number().int(),
     excludeThreadIds: z.array(z.string()),
 })
@@ -87,7 +89,7 @@ function encodeCursor(cursor: Omit<InboxCursor, 'tool'>): string {
     )
 }
 
-function decodeCursor(cursor: string): InboxCursor {
+function decodeCursor(cursor: string, filters: string): InboxCursor {
     const message = `\`cursor\` is not a ${ToolNames.FETCH_INBOX} cursor. Pass the cursor from the previous page unchanged.`
     let decoded: unknown
     try {
@@ -99,6 +101,11 @@ function decodeCursor(cursor: string): InboxCursor {
     if (!parsed.success) {
         throw new Error(message)
     }
+    if (parsed.data.filters !== filters) {
+        throw new Error(
+            '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
+        )
+    }
     return parsed.data
 }
 
@@ -108,13 +115,17 @@ function toSeconds(date: Date): number {
 
 // Points past the last thread of this page, keeping the threads of earlier
 // pages that share its second.
-function nextCursor(page: Array<{ id: string; lastUpdated: Date }>, previous?: InboxCursor) {
+function nextCursor(
+    page: Array<{ id: string; lastUpdated: Date }>,
+    filters: string,
+    previous?: InboxCursor,
+) {
     const last = page[page.length - 1]
     if (!last) return undefined
     const olderThan = toSeconds(last.lastUpdated)
     const earlier = previous?.olderThan === olderThan ? previous.excludeThreadIds : []
     const sameSecond = page.filter((t) => toSeconds(t.lastUpdated) === olderThan).map((t) => t.id)
-    return encodeCursor({ olderThan, excludeThreadIds: [...earlier, ...sameSecond] })
+    return encodeCursor({ filters, olderThan, excludeThreadIds: [...earlier, ...sameSecond] })
 }
 
 // Names the conversation by its participants, falling back to the ID when none
@@ -189,7 +200,14 @@ const fetchInbox = {
     async execute(args, client) {
         const { workspaceId, sinceDate, untilDate, limit, onlyUnread } = args
         const archiveFilter = args.archiveFilter ?? 'active'
-        const cursor = args.cursor ? decodeCursor(args.cursor) : undefined
+        const filters = JSON.stringify({
+            workspaceId,
+            sinceDate,
+            untilDate,
+            onlyUnread,
+            archiveFilter,
+        })
+        const cursor = args.cursor ? decodeCursor(args.cursor, filters) : undefined
 
         const [inboxThreads, unreadThreadsData, unreadConversationsData] = await Promise.all([
             client.inbox.getInbox({
@@ -294,7 +312,9 @@ const fetchInbox = {
                         }),
                 }
             }),
-            ...(hasMore ? { hasMore: true as const, cursor: nextCursor(pageThreads, cursor) } : {}),
+            ...(hasMore
+                ? { hasMore: true as const, cursor: nextCursor(pageThreads, filters, cursor) }
+                : {}),
         }
 
         return { structuredContent }
