@@ -133,7 +133,7 @@ async function loadConversationDetails(
 const fetchInbox = {
     name: ToolNames.FETCH_INBOX,
     description:
-        'Fetch inbox view with threads, conversations, unread counts, and which items mention the user directly. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
+        'Fetch inbox view with threads, conversations, unread counts, and which unread items mention the user directly. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
     parameters: ArgsSchema,
     outputSchema: FetchInboxOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
