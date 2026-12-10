@@ -200,6 +200,31 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             }
         })
 
+        it('should keep participantNames aligned with userIds when a name does not resolve', async () => {
+            const mockConversation = createMockConversation({
+                userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
+            })
+            mockCommsApi.conversations.getConversation.mockResolvedValue(mockConversation)
+            mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds([
+                    makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
+                ]),
+            )
+
+            const result = await loadConversation.execute(
+                { conversationId: TEST_IDS.CONVERSATION_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.conversation.participantNames).toEqual([
+                'Test User 1',
+                String(TEST_IDS.USER_2),
+                'Test User 3',
+            ])
+        })
+
         it('should load conversation without participants when includeParticipants is false', async () => {
             const mockConversation = createMockConversation({
                 userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
