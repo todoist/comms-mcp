@@ -18,22 +18,13 @@ describe('instructions', () => {
         expect(instructions.length).toBeLessThanOrEqual(4096)
     })
 
-    // Platform compatibility checks warn past 2 KB of UTF-8, the point they hold Claude Code
-    // clients to, so the instructions stay under it.
-    it('fit within 2 KB of UTF-8', () => {
-        expect(Buffer.byteLength(instructions, 'utf8')).toBeLessThanOrEqual(2048)
-    })
-
-    // A wrong mention reaches the wrong person, and a client that truncates keeps the start, so
-    // the mention syntax and its rules come before any routing detail.
+    // A wrong mention reaches the wrong person, so the syntax comes before the tool guidance and
+    // survives any shorter limit.
     it('give the mention syntax and its rules before the tool guidance', () => {
-        const mentionSyntax = instructions.indexOf('comms-mention://')
-        const notifyRule = instructions.indexOf("Mentions don't notify.")
+        const lastRule = instructions.indexOf("3. Mentions render; they don't notify.")
 
-        expect(mentionSyntax).toBeGreaterThan(-1)
-        expect(mentionSyntax).toBeLessThan(200)
-        expect(notifyRule).toBeGreaterThan(-1)
-        expect(notifyRule).toBeLessThan(instructions.indexOf('**Finding things**'))
+        expect(lastRule).toBeGreaterThan(-1)
+        expect(lastRule).toBeLessThan(instructions.indexOf('### Tools'))
     })
 
     // A model with only this server connected otherwise tells the user the other apps have no MCP

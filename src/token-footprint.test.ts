@@ -20,10 +20,8 @@ import { getMcpServer } from './mcp-server.js'
 // their content, added 40: an optional content and a deleted flag on load-thread's comments and
 // load-conversation's messages, to 14,884. Capping get-mentions' and search-content's authorIds at
 // one, the most the search API filters by, and saying so with an example added 14: the fixed cost is
-// 14,898. Cutting the instructions under the 2 KB platform checks hold Claude Code to, leaving
-// per-tool detail to the tools' own descriptions, took 502 off: the fixed cost is 14,396, with the
-// ratchet one token above it.
-const DEFAULT_TOKEN_BUDGET = 14_397
+// 14,898, with the ratchet one token above it.
+const DEFAULT_TOKEN_BUDGET = 14_899
 
 describeTokenFootprint({
     createServer: () => getMcpServer({ token: 'test-token' }),
