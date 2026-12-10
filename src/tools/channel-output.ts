@@ -11,14 +11,21 @@ type ChannelMutationData = ChannelOutputFields & {
     userIds?: number[]
 }
 
-function getChannelOutputFields(channel: Channel): ChannelOutputFields {
+// The fields every channel shape shares.
+function getChannelCommonFields(channel: Channel) {
     return {
         name: channel.name,
         ...(channel.description != null ? { description: channel.description } : {}),
         public: channel.public,
+        channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
+    }
+}
+
+function getChannelOutputFields(channel: Channel): ChannelOutputFields {
+    return {
+        ...getChannelCommonFields(channel),
         archived: channel.archived,
         created: channel.created.toISOString(),
-        channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
     }
 }
 
@@ -37,11 +44,8 @@ function getChannelMutationData(channel: Channel): ChannelMutationData {
 function getChannelListData(channel: Channel): ChannelListData {
     return {
         id: channel.id,
-        name: channel.name,
-        ...(channel.description != null ? { description: channel.description } : {}),
-        public: channel.public,
+        ...getChannelCommonFields(channel),
         ...(channel.archived ? { archived: true } : {}),
-        channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
         creatorId: channel.creator,
         ...(channel.color != null ? { color: channel.color } : {}),
     }

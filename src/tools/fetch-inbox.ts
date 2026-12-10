@@ -173,16 +173,11 @@ const fetchInbox = {
         let conversationsWithDetails: Array<{
             conversation: Conversation
             participants: VisibleWorkspaceUser[]
-            isUnread: boolean
         }> = []
 
         // Only load and display conversations if there are unread ones
         if (unreadConversationIds.length > 0) {
-            const conversationDetails = await loadConversationDetails(client, unreadConversationIds)
-            conversationsWithDetails = conversationDetails.map((detail) => ({
-                ...detail,
-                isUnread: true,
-            }))
+            conversationsWithDetails = await loadConversationDetails(client, unreadConversationIds)
         }
 
         // Dedupe channel IDs so we hit `channels.getChannel` once per channel
