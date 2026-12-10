@@ -96,7 +96,7 @@ const ReactionSchema = z.object({
  */
 const PeopleSchema = z
     .array(z.object({ id: z.number(), name: z.string() }))
-    .describe('Names for the user IDs in this result.')
+    .describe('Names for the user IDs in this result. A user that could not be found is left out.')
 
 /**
  * Warnings and caveats a model must act on, such as a gap in what a result covers or a write that
@@ -312,7 +312,7 @@ export const GetUsersOutputSchema = z.object({
             // Absent for "USER", and on a restricted profile, which the API sends
             // in place of the full one when the viewer may not see the user.
             userType: z.string().optional().describe('Omitted for a regular user.'),
-            removed: z.boolean().optional(),
+            removed: z.literal(true).optional(),
             timezone: z.string().optional(),
             restricted: z.boolean().optional(),
         }),
@@ -732,7 +732,7 @@ export const ListChannelsOutputSchema = z.object({
             name: z.string(),
             description: z.string().optional(),
             public: z.boolean(),
-            archived: z.boolean().optional(),
+            archived: z.literal(true).optional(),
             channelUrl: z.string(),
             creatorId: z.number(),
             color: z.number().optional(),

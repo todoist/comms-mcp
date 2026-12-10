@@ -157,10 +157,8 @@ const fetchInbox = {
             isArchived: thread.isArchived,
         }))
 
-        const unreadThreads = threads.filter((t) => t.isUnread)
-
         if (onlyUnread) {
-            threads = unreadThreads
+            threads = threads.filter((t) => t.isUnread)
         }
 
         // Load unread conversations if any exist
