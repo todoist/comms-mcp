@@ -61,8 +61,7 @@ async function fetchChannels(
     return channels
 }
 
-function matches(channel: Channel, searchText: string): boolean {
-    const needle = searchText.toLowerCase()
+function matches(channel: Channel, needle: string): boolean {
     return (
         channel.name.toLowerCase().includes(needle) ||
         (channel.description ?? '').toLowerCase().includes(needle)
@@ -79,7 +78,8 @@ const listChannels = {
     async execute(args, client) {
         const { workspaceId, includeArchived = false, searchText, cursor } = args
         const all = await fetchChannels(client, workspaceId, includeArchived)
-        const matched = searchText ? all.filter((c) => matches(c, searchText)) : all
+        const needle = searchText?.toLowerCase()
+        const matched = needle ? all.filter((c) => matches(c, needle)) : all
         const page = pageByOffset(matched, {
             limit: args.limit ?? DEFAULT_LIMIT,
             cursor,
