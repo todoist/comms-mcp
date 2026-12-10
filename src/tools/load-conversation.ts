@@ -39,7 +39,7 @@ const ArgsSchema = {
         .boolean()
         .optional()
         .default(true)
-        .describe('Include participant user IDs in the response.'),
+        .describe('Include participant user IDs and names in the response.'),
     pinnedOnly: z
         .boolean()
         .optional()
