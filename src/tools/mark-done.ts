@@ -75,7 +75,7 @@ type MarkDoneStructured = {
 const markDone = {
     name: ToolNames.MARK_DONE,
     description:
-        'Mark threads or conversations done for you: by default each is marked read and archived out of your inbox. Other people are not affected, and nothing is deleted. With workspaceId (and channelId) instead of ids, it acts on every thread there at once. Returns which items succeeded or failed.',
+        "Mark threads or conversations done for you: by default each is marked read and archived out of your inbox. It does not change anyone else's read or archive state, close threads, or delete content. With workspaceId (and channelId) instead of ids, it acts on every thread there at once. With ids, returns which items succeeded or failed.",
     parameters: ArgsSchema,
     outputSchema: MarkDoneOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },

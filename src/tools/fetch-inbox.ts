@@ -13,7 +13,7 @@ const ArgsSchema = {
     sinceDate: z
         .string()
         .optional()
-        .describe('Only threads updated after this UTC day (YYYY-MM-DD).'),
+        .describe('Only threads updated on or after this UTC day (YYYY-MM-DD).'),
     untilDate: z
         .string()
         .optional()

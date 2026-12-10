@@ -18,7 +18,7 @@ const ArgsSchema = {
     targetId: z
         .string()
         .describe(
-            'The thread, comment or message to edit, from load-thread, load-conversation or search results. Only your own can be edited.',
+            'The thread, comment or message to edit, from load-thread, load-conversation or search results.',
         ),
     content: z
         .string()

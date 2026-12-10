@@ -44,7 +44,7 @@ const ArgsSchema = {
 const createThread = {
     name: ToolNames.CREATE_THREAD,
     description:
-        "Start a thread in a channel, notifying the channel's default audience unless recipients, groups or notifyAudience say otherwise. Returns the new thread with its ID, URL and who was notified.",
+        "Start a thread in a channel, notifying the channel's default audience unless recipients, groups or notifyAudience say otherwise. Returns the new thread with its ID and URL.",
     parameters: ArgsSchema,
     outputSchema: CreateThreadOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

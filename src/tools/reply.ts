@@ -175,7 +175,7 @@ async function markReadThroughReply(
 const reply = {
     name: ToolNames.REPLY,
     description:
-        "Post a reply to a thread (as a comment) or conversation (as a message), marking it read for you through the reply. Thread replies notify everyone who has interacted with the thread by default unless user recipients, groups, or a notifyAudience are provided. Pass threadAction to close or reopen the thread with the reply. Returns the reply's ID and URL and who was notified.",
+        "Post a reply to a thread (as a comment) or conversation (as a message), marking it read for you through the reply. Thread replies notify everyone who has interacted with the thread by default unless user recipients, groups, or a notifyAudience are provided. Pass threadAction to close or reopen the thread with the reply. Returns the reply's ID and URL.",
     parameters: ArgsSchema,
     outputSchema: ReplyOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

@@ -25,7 +25,7 @@ const ArgsSchema = {
     newerThanDate: z
         .string()
         .optional()
-        .describe('Only comments posted after this UTC day (YYYY-MM-DD).'),
+        .describe('Only comments posted on or after this UTC day (YYYY-MM-DD).'),
     olderThanDate: z
         .string()
         .optional()
