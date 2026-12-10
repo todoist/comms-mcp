@@ -469,6 +469,25 @@ describe(`${MARK_DONE} tool`, () => {
             )
         })
 
+        // With both, the bulk path ran and marked every thread in the workspace or channel done,
+        // ignoring ids, when the caller only meant the threads it named.
+        it.each([
+            { selector: 'workspaceId', extra: { workspaceId: TEST_IDS.WORKSPACE_1 } },
+            { selector: 'channelId', extra: { channelId: TEST_IDS.CHANNEL_1 } },
+        ])('rejects ids together with $selector, touching nothing', async ({ extra }) => {
+            await expect(
+                markDone.execute(
+                    { type: 'thread', ids: [TEST_IDS.THREAD_1], ...extra },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('Pass either ids or workspaceId/channelId, not both')
+
+            expect(mockCommsApi.threads.markAllRead).not.toHaveBeenCalled()
+            expect(mockCommsApi.inbox.archiveAll).not.toHaveBeenCalled()
+            expect(mockCommsApi.inbox.archiveThread).not.toHaveBeenCalled()
+            expect(mockCommsApi.threads.clearUnread).not.toHaveBeenCalled()
+        })
+
         it('rejects channel-only bulk archive (would silently drop the archive step)', async () => {
             mockCommsApi.threads.markAllRead.mockResolvedValue(undefined as never)
             mockCommsApi.inbox.archiveAll.mockResolvedValue(undefined as never)
