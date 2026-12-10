@@ -113,8 +113,6 @@ const loadConversation = {
         const userIds = new Set(participantIds)
         for (const message of messages) {
             userIds.add(message.creator)
-        }
-        for (const message of messages) {
             if (message.pinnedBy) {
                 userIds.add(message.pinnedBy)
             }

@@ -119,8 +119,6 @@ const loadThread = {
         }
         for (const comment of comments) {
             userIds.add(comment.creator)
-        }
-        for (const comment of comments) {
             if (comment.pinnedBy) {
                 userIds.add(comment.pinnedBy)
             }
