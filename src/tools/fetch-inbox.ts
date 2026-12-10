@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
 import { limitedAll } from '../utils/concurrency.js'
 import { degradeAllWithLog, resolveUsersWithLog } from '../utils/degrade.js'
+import { decodeOpaqueCursor, encodeOpaqueCursor } from '../utils/opaque-cursor.js'
 import { FetchInboxOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -74,40 +75,14 @@ type FetchInboxStructured = {
 // The inbox has no cursor of its own: the next page is the threads last updated
 // at or before the oldest one seen. That bound is inclusive and in whole seconds,
 // so the cursor also carries every thread already returned in that second.
-const InboxCursorSchema = z.object({
-    tool: z.literal(ToolNames.FETCH_INBOX),
-    // The arguments that shape the inbox list, so a cursor can't page a different one.
-    filters: z.string(),
+const InboxCursorPayload = {
     olderThan: z.number().int(),
     excludeThreadIds: z.array(z.string()),
-})
-type InboxCursor = z.infer<typeof InboxCursorSchema>
-
-function encodeCursor(cursor: Omit<InboxCursor, 'tool'>): string {
-    return Buffer.from(JSON.stringify({ tool: ToolNames.FETCH_INBOX, ...cursor })).toString(
-        'base64url',
-    )
 }
+type InboxCursor = { olderThan: number; excludeThreadIds: string[] }
 
-function decodeCursor(cursor: string, filters: string): InboxCursor {
-    const message = `\`cursor\` is not a ${ToolNames.FETCH_INBOX} cursor. Pass the cursor from the previous page unchanged.`
-    let decoded: unknown
-    try {
-        decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'))
-    } catch {
-        throw new Error(message)
-    }
-    const parsed = InboxCursorSchema.safeParse(decoded)
-    if (!parsed.success) {
-        throw new Error(message)
-    }
-    if (parsed.data.filters !== filters) {
-        throw new Error(
-            '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
-        )
-    }
-    return parsed.data
-}
+// The most thread IDs the inbox API will leave out in one call.
+const MAX_EXCLUDED_THREADS = 500
 
 function toSeconds(date: Date): number {
     return Math.floor(date.getTime() / 1000)
@@ -117,7 +92,7 @@ function toSeconds(date: Date): number {
 // pages that share its second.
 function nextCursor(
     page: Array<{ id: string; lastUpdated: Date }>,
-    filters: string,
+    filters: Record<string, unknown>,
     previous?: InboxCursor,
 ) {
     const last = page[page.length - 1]
@@ -125,7 +100,13 @@ function nextCursor(
     const olderThan = toSeconds(last.lastUpdated)
     const earlier = previous?.olderThan === olderThan ? previous.excludeThreadIds : []
     const sameSecond = page.filter((t) => toSeconds(t.lastUpdated) === olderThan).map((t) => t.id)
-    return encodeCursor({ filters, olderThan, excludeThreadIds: [...earlier, ...sameSecond] })
+    const excludeThreadIds = [...earlier, ...sameSecond]
+    if (excludeThreadIds.length > MAX_EXCLUDED_THREADS) {
+        throw new Error(
+            'Too many inbox threads share one last-updated second to page past. Call again without cursor and with an earlier untilDate.',
+        )
+    }
+    return encodeOpaqueCursor(ToolNames.FETCH_INBOX, filters, { olderThan, excludeThreadIds })
 }
 
 // Names the conversation by its participants, falling back to the ID when none
@@ -200,14 +181,14 @@ const fetchInbox = {
     async execute(args, client) {
         const { workspaceId, sinceDate, untilDate, limit, onlyUnread } = args
         const archiveFilter = args.archiveFilter ?? 'active'
-        const filters = JSON.stringify({
-            workspaceId,
-            sinceDate,
-            untilDate,
-            onlyUnread,
-            archiveFilter,
-        })
-        const cursor = args.cursor ? decodeCursor(args.cursor, filters) : undefined
+        const filters = { workspaceId, sinceDate, untilDate, onlyUnread, archiveFilter }
+        const cursor = args.cursor
+            ? decodeOpaqueCursor(args.cursor, {
+                  tool: ToolNames.FETCH_INBOX,
+                  filters,
+                  payload: InboxCursorPayload,
+              })
+            : undefined
 
         const [inboxThreads, unreadThreadsData, unreadConversationsData] = await Promise.all([
             client.inbox.getInbox({
