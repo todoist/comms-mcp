@@ -753,7 +753,18 @@ describe(`${FETCH_INBOX} tool`, () => {
             mockCommsApi.conversations.getConversation.mockImplementation((id: string) =>
                 Promise.resolve(createMockConversation({ id })),
             )
-            mockCommsApi.workspaceUsers.getUsersByIds.mockResolvedValue({})
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds(
+                    [TEST_IDS.USER_1, TEST_IDS.USER_2].map((id) => ({
+                        id,
+                        fullName: `User ${id}`,
+                        shortName: `User ${id}`,
+                        timezone: 'UTC',
+                        removed: false,
+                        userType: 'USER' as const,
+                    })),
+                ),
+            )
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
 
             const result = await fetchInbox.execute(
