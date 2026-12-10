@@ -252,9 +252,14 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
             })
             mockCommsApi.conversations.getConversation.mockResolvedValue(mockConversation)
-            mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
+            mockCommsApi.conversationMessages.getMessages.mockResolvedValue([
+                createMockConversationMessage({ creator: TEST_IDS.USER_3 }),
+            ])
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
-                usersByIds([makeUser(TEST_IDS.USER_1, 'Test User 1')]),
+                usersByIds([
+                    makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
+                ]),
             )
 
             const result = await loadConversation.execute(
@@ -267,8 +272,11 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             )
 
             expect(result.structuredContent.conversation.userIds).toEqual([])
-            // Participants left out of the result are left out of people too.
-            expect(result.structuredContent.people).toEqual([])
+            // Participants left out of the result are left out of people too,
+            // but a message's author is still named.
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
+            ])
         })
 
         it('should filter messages by date range', async () => {
