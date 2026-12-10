@@ -47,6 +47,31 @@ Todoist (tasks) and Todoist Automations (workflows on a schedule or trigger that
 `
 
 /**
+ * What clients and directories show people about the server, in a server list or a connector
+ * directory, before any tool is listed or called. Clients don't pass it to the model, so anything
+ * the model needs to pick a tool belongs in `instructions`.
+ */
+const description =
+    "The official Comms MCP server: lets an agent work in a person's Comms workspaces, Todoist's team chat. Read and triage the inbox, threads, direct messages and group chats. Search messages and find mentions. Start threads and conversations, reply, react, pin, and mark items read or done. Create and update channels, look up people and groups, and set your status."
+
+/**
+ * Where clients and directories send people to learn about the server and set it up.
+ */
+const websiteUrl = 'https://github.com/todoist/comms-mcp'
+
+/**
+ * The Comms app icon, 512px, shown beside the server's name in clients and directories. It is
+ * served from this repository's default branch, so the file must not move.
+ */
+const icons = [
+    {
+        src: 'https://raw.githubusercontent.com/todoist/comms-mcp/main/assets/icon.png',
+        mimeType: 'image/png',
+        sizes: ['512x512'],
+    },
+]
+
+/**
  * Create the MCP server.
  * @param token - The user's Comms API token.
  * @param baseUrl - Optional base URL for the Comms API.
@@ -54,7 +79,14 @@ Todoist (tasks) and Todoist Automations (workflows on a schedule or trigger that
  */
 function getMcpServer({ token, baseUrl }: McpServerOptions) {
     const server = new McpServer(
-        { name: 'comms-mcp-server', version: COMMS_MCP_VERSION },
+        {
+            name: 'comms-mcp-server',
+            title: 'Todoist Comms',
+            version: COMMS_MCP_VERSION,
+            description,
+            websiteUrl,
+            icons,
+        },
         {
             capabilities: {
                 tools: { listChanged: true },
