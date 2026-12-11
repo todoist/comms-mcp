@@ -185,7 +185,7 @@ describe(`${LOAD_THREAD} tool`, () => {
                 threadId: TEST_IDS.THREAD_1,
                 newerThan: undefined,
                 olderThan: undefined,
-                limit: 50,
+                limit: 51,
             })
 
             const { structuredContent } = result
@@ -231,7 +231,7 @@ describe(`${LOAD_THREAD} tool`, () => {
             }
         })
 
-        it('should ask the API for 30 comments when no limit is given', async () => {
+        it('should ask the API for 31 comments when no limit is given, to tell if more match', async () => {
             mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
             mockCommsApi.comments.getComments.mockResolvedValue([])
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
@@ -244,7 +244,73 @@ describe(`${LOAD_THREAD} tool`, () => {
                 threadId: TEST_IDS.THREAD_1,
                 newerThan: undefined,
                 olderThan: undefined,
-                limit: 30,
+                limit: 31,
+            })
+        })
+
+        describe('more comments than the limit', () => {
+            function comments(count: number) {
+                return Array.from({ length: count }, (_, i) =>
+                    createMockComment({ id: `comment-${i}`, creator: TEST_IDS.USER_1 }),
+                )
+            }
+
+            async function load(apiComments: ReturnType<typeof comments>) {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.comments.getComments.mockResolvedValue(apiComments)
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+                return loadThread.execute(
+                    { threadId: TEST_IDS.THREAD_1, limit: 3, includeParticipants: false },
+                    mockCommsApi,
+                )
+            }
+
+            it('asks the API for one comment more than the limit', async () => {
+                await load([])
+
+                expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith(
+                    expect.objectContaining({ limit: 4 }),
+                )
+            })
+
+            it('drops the oldest extra comment and sets hasMore when more comments match', async () => {
+                // The API returns the newest comments, oldest first.
+                const { structuredContent } = await load(comments(4))
+
+                expect(structuredContent.comments.map((c) => c.id)).toEqual([
+                    'comment-1',
+                    'comment-2',
+                    'comment-3',
+                ])
+                expect(structuredContent.hasMore).toBe(true)
+            })
+
+            it('leaves out hasMore when every matching comment fits', async () => {
+                const { structuredContent } = await load(comments(3))
+
+                expect(structuredContent.comments).toHaveLength(3)
+                expect(structuredContent).not.toHaveProperty('hasMore')
+            })
+
+            it('leaves out hasMore for pinned comments, which ignore the limit', async () => {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.comments.getPinnedComments.mockResolvedValue(comments(5))
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+                const { structuredContent } = await loadThread.execute(
+                    {
+                        threadId: TEST_IDS.THREAD_1,
+                        limit: 3,
+                        includeParticipants: false,
+                        pinnedOnly: true,
+                    },
+                    mockCommsApi,
+                )
+
+                expect(structuredContent.comments).toHaveLength(5)
+                expect(structuredContent).not.toHaveProperty('hasMore')
             })
         })
 

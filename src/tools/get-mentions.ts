@@ -17,7 +17,9 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(30)
+        // Not lower: the API's search paging skips results on later pages, and smaller
+        // pages lose more of them while hasMore still ends false.
+        .default(50)
         .describe('Maximum number of results to return.'),
     cursor: z.string().optional().describe('Cursor for pagination.'),
 }

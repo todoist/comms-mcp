@@ -143,6 +143,10 @@ export const LoadThreadOutputSchema = z.object({
             reactions: z.array(ReactionSchema),
         }),
     ),
+    hasMore: z
+        .literal(true)
+        .optional()
+        .describe('Set when older comments match than limit allowed.'),
     totalComments: z.number(),
     people: PeopleSchema,
 })
@@ -177,6 +181,10 @@ export const LoadConversationOutputSchema = z.object({
             reactions: z.array(ReactionSchema),
         }),
     ),
+    hasMore: z
+        .literal(true)
+        .optional()
+        .describe('Set when older messages match than limit allowed.'),
     totalMessages: z.number(),
     people: PeopleSchema,
 })

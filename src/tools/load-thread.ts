@@ -78,6 +78,7 @@ type LoadThreadStructured = {
         pinnedBy?: number
         reactions: OutputReaction[]
     }>
+    hasMore?: true
     totalComments: number
     people: Array<{ id: number; name: string }>
 }
@@ -85,7 +86,7 @@ type LoadThreadStructured = {
 const loadThread = {
     name: ToolNames.LOAD_THREAD,
     description:
-        'Load a thread with its metadata and comments, including emoji reactions on the thread and each comment. Supports filtering by timestamp and pagination. Link a comment by appending `c/<commentId>` to threadUrl.',
+        'Load a thread with its metadata and comments, including emoji reactions on the thread and each comment. Returns the newest comments that match, oldest first; hasMore means older ones match too: raise limit or set olderThanDate. Link a comment by appending `c/<commentId>` to threadUrl.',
     parameters: ArgsSchema,
     outputSchema: LoadThreadOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -94,7 +95,9 @@ const loadThread = {
             args
 
         // Fetch thread metadata and comments in parallel
-        const [thread, comments] = await Promise.all([
+        // One more than the limit tells whether more comments match. The API returns the
+        // newest ones, oldest first, so the extra one is the oldest.
+        const [thread, fetched] = await Promise.all([
             client.threads.getThread(threadId),
             pinnedOnly
                 ? client.comments.getPinnedComments(threadId)
@@ -102,9 +105,11 @@ const loadThread = {
                       threadId,
                       newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
                       olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
-                      limit,
+                      limit: limit + 1,
                   }),
         ])
+        const hasMore = !pinnedOnly && fetched.length > limit
+        const comments = hasMore ? fetched.slice(fetched.length - limit) : fetched
 
         const threadReactions = normalizeReactions(thread.reactions)
         const reactionsByComment = new Map(
@@ -198,6 +203,7 @@ const loadThread = {
                 pinnedBy: c.pinnedBy ?? undefined,
                 reactions: toOutputReactions(reactionsByComment.get(c.id) ?? [], sessionUserId),
             })),
+            ...(hasMore && { hasMore: true }),
             totalComments: thread.commentCount,
             people,
         }

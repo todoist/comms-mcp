@@ -69,6 +69,7 @@ type LoadConversationStructured = {
         pinnedBy?: number
         reactions: OutputReaction[]
     }>
+    hasMore?: true
     totalMessages: number
     people: Array<{ id: number; name: string }>
 }
@@ -76,7 +77,7 @@ type LoadConversationStructured = {
 const loadConversation = {
     name: ToolNames.LOAD_CONVERSATION,
     description:
-        "Load a conversation (direct message) with its metadata and messages, including each message's emoji reactions. Supports filtering by timestamp and pagination. Link a message by appending `m/<messageId>` to conversationUrl.",
+        "Load a conversation (direct message) with its metadata and messages, including each message's emoji reactions. Returns the newest messages that match, oldest first; hasMore means older ones match too: raise limit or set olderThanDate. Link a message by appending `m/<messageId>` to conversationUrl.",
     parameters: ArgsSchema,
     outputSchema: LoadConversationOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -91,7 +92,9 @@ const loadConversation = {
         } = args
 
         // Fetch conversation metadata and messages in parallel
-        const [conversation, messages] = await Promise.all([
+        // One more than the limit tells whether more messages match. The API returns the
+        // newest ones, oldest first, so the extra one is the oldest.
+        const [conversation, fetched] = await Promise.all([
             client.conversations.getConversation(conversationId),
             pinnedOnly
                 ? client.conversationMessages.getPinnedMessages(conversationId)
@@ -99,9 +102,11 @@ const loadConversation = {
                       conversationId,
                       newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
                       olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
-                      limit,
+                      limit: limit + 1,
                   }),
         ])
+        const hasMore = !pinnedOnly && fetched.length > limit
+        const messages = hasMore ? fetched.slice(fetched.length - limit) : fetched
 
         const reactionsByMessage = new Map(
             messages.map((m) => [m.id, normalizeReactions(m.reactions)]),
@@ -173,6 +178,7 @@ const loadConversation = {
                 pinnedBy: m.pinnedBy ?? undefined,
                 reactions: toOutputReactions(reactionsByMessage.get(m.id) ?? [], sessionUserId),
             })),
+            ...(hasMore && { hasMore: true }),
             totalMessages: conversation.messageCount ?? 0,
             people,
         }

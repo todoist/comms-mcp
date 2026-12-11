@@ -171,7 +171,7 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 conversationId: TEST_IDS.CONVERSATION_1,
                 newerThan: undefined,
                 olderThan: undefined,
-                limit: 50,
+                limit: 51,
             })
             expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledWith({
                 workspaceId: mockConversation.workspaceId,
@@ -214,7 +214,7 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             }
         })
 
-        it('should ask the API for 30 messages when no limit is given', async () => {
+        it('should ask the API for 31 messages when no limit is given, to tell if more match', async () => {
             mockCommsApi.conversations.getConversation.mockResolvedValue(createMockConversation())
             mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
@@ -228,7 +228,79 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 conversationId: TEST_IDS.CONVERSATION_1,
                 newerThan: undefined,
                 olderThan: undefined,
-                limit: 30,
+                limit: 31,
+            })
+        })
+
+        describe('more messages than the limit', () => {
+            function messages(count: number) {
+                return Array.from({ length: count }, (_, i) =>
+                    createMockConversationMessage({ id: `message-${i}`, creator: TEST_IDS.USER_1 }),
+                )
+            }
+
+            async function load(apiComments: ReturnType<typeof comments>) {
+                mockCommsApi.conversations.getConversation.mockResolvedValue(
+                    createMockConversation(),
+                )
+                mockCommsApi.conversationMessages.getMessages.mockResolvedValue(apiComments)
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+                return loadConversation.execute(
+                    {
+                        conversationId: TEST_IDS.CONVERSATION_1,
+                        limit: 3,
+                        includeParticipants: false,
+                    },
+                    mockCommsApi,
+                )
+            }
+
+            it('asks the API for one message more than the limit', async () => {
+                await load([])
+
+                expect(mockCommsApi.conversationMessages.getMessages).toHaveBeenCalledWith(
+                    expect.objectContaining({ limit: 4 }),
+                )
+            })
+
+            it('drops the oldest extra message and sets hasMore when more messages match', async () => {
+                // The API returns the newest messages, oldest first.
+                const { structuredContent } = await load(messages(4))
+
+                expect(structuredContent.messages.map((c) => c.id)).toEqual([
+                    'message-1',
+                    'message-2',
+                    'message-3',
+                ])
+                expect(structuredContent.hasMore).toBe(true)
+            })
+
+            it('leaves out hasMore when every matching message fits', async () => {
+                const { structuredContent } = await load(messages(3))
+
+                expect(structuredContent.messages).toHaveLength(3)
+                expect(structuredContent).not.toHaveProperty('hasMore')
+            })
+
+            it('leaves out hasMore for pinned messages, which ignore the limit', async () => {
+                mockCommsApi.conversations.getConversation.mockResolvedValue(
+                    createMockConversation(),
+                )
+                mockCommsApi.conversationMessages.getPinnedMessages.mockResolvedValue(messages(5))
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+                const { structuredContent } = await loadConversation.execute(
+                    {
+                        conversationId: TEST_IDS.CONVERSATION_1,
+                        limit: 3,
+                        includeParticipants: false,
+                        pinnedOnly: true,
+                    },
+                    mockCommsApi,
+                )
+
+                expect(structuredContent.messages).toHaveLength(5)
+                expect(structuredContent).not.toHaveProperty('hasMore')
             })
         })
 
