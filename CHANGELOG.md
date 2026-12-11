@@ -1,3 +1,9 @@
+## [15.2.0](https://github.com/todoist/comms-mcp/compare/v15.1.2...v15.2.0) (2026-12-11)
+
+### Features
+
+* let clients cache the catalogue and let hosts stop list-change streams ([#149](https://github.com/todoist/comms-mcp/issues/149)) ([a47c6fc](https://github.com/todoist/comms-mcp/commit/a47c6fc4457e290ded4268044ae3b3c52d84b00d))
+
 ## [15.1.2](https://github.com/todoist/comms-mcp/compare/v15.1.1...v15.1.2) (2026-12-11)
 
 ### Bug Fixes
