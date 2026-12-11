@@ -81,6 +81,7 @@ jobs:
               run: echo "tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)" >> "$GITHUB_OUTPUT"
 
             - name: Release
+              id: release
               run: npx semantic-release
               env:
                   GITHUB_TOKEN: ${{ steps.generate_token.outputs.token }}
@@ -98,6 +99,7 @@ jobs:
               id: published
               env:
                   PREVIOUS_TAG: ${{ steps.previous_tag.outputs.tag }}
+                  RELEASE_OUTCOME: ${{ steps.release.outcome }}
               run: |
                   git fetch --force --tags origin
 
@@ -115,25 +117,29 @@ jobs:
 
                   package_name="$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).name")"
 
-                  # The tag is pushed before `npm publish`, so a publish that failed leaves a new
-                  # tag and no package. Report only a version npm serves, which can take a moment.
-                  # `--prefer-online` asks the registry each time instead of npm's cached answer.
-                  published=false
-                  for attempt in 1 2 3 4 5 6; do
-                      npm_output="$(npm view --prefer-online "${package_name}@${package_version}" version 2>&1 || true)"
-                      if [ "${npm_output}" = "${package_version}" ]; then
-                          published=true
-                          break
+                  # When the Release step succeeded, `npm publish` did too, even if npm takes minutes
+                  # to serve the version; todoist-ai-integrations waits for it. When it failed, the
+                  # tag may have been pushed before a publish that failed, so ask npm. Only stdout is
+                  # compared: npm prints warnings on stderr. `--prefer-online` skips npm's cache.
+                  if [ "${RELEASE_OUTCOME}" != "success" ]; then
+                      npm_errors="$(mktemp)"
+                      published=false
+                      for attempt in 1 2 3 4 5 6; do
+                          npm_version="$(npm view --prefer-online "${package_name}@${package_version}" version 2>"${npm_errors}" || true)"
+                          if [ "${npm_version}" = "${package_version}" ]; then
+                              published=true
+                              break
+                          fi
+                          if [ "$attempt" -lt 6 ]; then
+                              sleep 10
+                          fi
+                      done
+                      if [ "${published}" != "true" ]; then
+                          npm_said="$(grep -v '^npm warn' "${npm_errors}" | tr '\n' ' ' || true)"
+                          echo "::warning::${new_tag} is tagged, but npm does not serve ${package_name}@${package_version}: ${npm_said}"
+                          echo "released=false" >> "$GITHUB_OUTPUT"
+                          exit 0
                       fi
-                      if [ "$attempt" -lt 6 ]; then
-                          sleep 10
-                      fi
-                  done
-                  if [ "${published}" != "true" ]; then
-                      npm_said="$(printf '%s' "${npm_output}" | tr '\n' ' ')"
-                      echo "::warning::${new_tag} is tagged, but npm does not serve ${package_name}@${package_version}: ${npm_said}"
-                      echo "released=false" >> "$GITHUB_OUTPUT"
-                      exit 0
                   fi
 
                   package_url="https://www.npmjs.com/package/${package_name}/v/${package_version}"
