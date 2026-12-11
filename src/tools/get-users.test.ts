@@ -232,6 +232,7 @@ describe(`${GET_USERS} tool`, () => {
             expect(result.structuredContent.users).toHaveLength(30)
             expect(result.structuredContent.hasMore).toBe(true)
             expect(result.structuredContent.cursor).toEqual(expect.any(String))
+            expect(result.structuredContent.total).toBe(35)
         })
 
         it('should walk every user once with limit and cursor', async () => {

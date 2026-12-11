@@ -329,6 +329,7 @@ export const GetUsersOutputSchema = z.object({
     ),
     hasMore: z.literal(true).optional(),
     cursor: z.string().optional(),
+    total: z.number().optional().describe('How many users match in all pages. Sent with hasMore.'),
 })
 
 /**
@@ -752,6 +753,10 @@ export const ListChannelsOutputSchema = z.object({
     ),
     hasMore: z.literal(true).optional(),
     cursor: z.string().optional(),
+    total: z
+        .number()
+        .optional()
+        .describe('How many channels match in all pages. Sent with hasMore.'),
 })
 
 /**

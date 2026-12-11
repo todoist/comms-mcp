@@ -11,7 +11,7 @@ const OffsetCursorSchema = z.object({
     offset: z.number().int().min(0),
 })
 
-type OffsetPage<T> = { items: T[]; hasMore: boolean; cursor?: string }
+type OffsetPage<T> = { items: T[]; hasMore: boolean; cursor?: string; total: number }
 
 function encodeCursor(tool: string, filters: string, offset: number): string {
     return Buffer.from(JSON.stringify({ tool, filters, offset })).toString('base64url')
@@ -59,5 +59,6 @@ export function pageByOffset<T>(
         items: items.slice(offset, end),
         hasMore,
         ...(hasMore ? { cursor: encodeCursor(tool, filterKey, end) } : {}),
+        total: items.length,
     }
 }

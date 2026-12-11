@@ -38,6 +38,7 @@ type ListChannelsStructured = Record<string, unknown> & {
     channels: ChannelListData[]
     hasMore?: true
     cursor?: string
+    total?: number
 }
 
 const DEFAULT_LIMIT = 30
@@ -47,18 +48,11 @@ async function fetchChannels(
     workspaceId: number,
     includeArchived: boolean,
 ): Promise<Channel[]> {
-    // By default only fetch active channels; optionally include archived ones too
-    let channels: Channel[]
-    if (includeArchived) {
-        const [active, archived] = await Promise.all([
-            client.channels.getChannels({ workspaceId }),
-            client.channels.getChannels({ workspaceId, archived: true }),
-        ])
-        channels = [...active, ...archived]
-    } else {
-        channels = await client.channels.getChannels({ workspaceId })
-    }
-    return channels
+    // Without the archived flag the API returns active and archived channels together;
+    // archived: false returns the active ones only.
+    return client.channels.getChannels(
+        includeArchived ? { workspaceId } : { workspaceId, archived: false },
+    )
 }
 
 function matches(channel: Channel, needle: string): boolean {
@@ -89,7 +83,9 @@ const listChannels = {
         const structuredContent: ListChannelsStructured = {
             type: 'list_channels',
             channels: page.items.map(getChannelListData),
-            ...(page.hasMore ? { hasMore: true as const, cursor: page.cursor } : {}),
+            ...(page.hasMore
+                ? { hasMore: true as const, cursor: page.cursor, total: page.total }
+                : {}),
         }
         return { structuredContent }
     },

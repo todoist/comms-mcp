@@ -55,6 +55,7 @@ type GetUsersStructured = Record<string, unknown> & {
     users: UserData[]
     hasMore?: true
     cursor?: string
+    total?: number
 }
 
 const DEFAULT_LIMIT = 30
@@ -122,7 +123,7 @@ const getUsers = {
         }
         // An explicit list of IDs comes back whole; listing the workspace is paged.
         const page = userIds?.length
-            ? { items: matchedUsers, hasMore: false }
+            ? { items: matchedUsers, hasMore: false, total: matchedUsers.length }
             : pageByOffset(matchedUsers, {
                   limit: args.limit ?? DEFAULT_LIMIT,
                   cursor: args.cursor,
@@ -132,7 +133,9 @@ const getUsers = {
         const structuredContent: GetUsersStructured = {
             type: 'get_users',
             users: page.items.map(toUserData),
-            ...(page.hasMore ? { hasMore: true as const, cursor: page.cursor } : {}),
+            ...(page.hasMore
+                ? { hasMore: true as const, cursor: page.cursor, total: page.total }
+                : {}),
         }
 
         return { structuredContent }

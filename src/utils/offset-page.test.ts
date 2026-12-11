@@ -26,7 +26,11 @@ describe('pageByOffset', () => {
     it('leaves out the cursor on the last page', () => {
         const page = pageByOffset(items, { limit: 5, tool: 'list-things' })
 
-        expect(page).toEqual({ items, hasMore: false })
+        expect(page).toEqual({ items, hasMore: false, total: items.length })
+    })
+
+    it('counts every item, not just the page', () => {
+        expect(pageByOffset(items, { limit: 2, tool: 'list-things' }).total).toBe(items.length)
     })
 
     it('rejects a cursor it did not issue, naming the tool', () => {
