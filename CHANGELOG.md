@@ -1,3 +1,9 @@
+## [15.2.1](https://github.com/todoist/comms-mcp/compare/v15.2.0...v15.2.1) (2026-12-11)
+
+### Bug Fixes
+
+* **ci:** only announce a release that npm serves ([#150](https://github.com/todoist/comms-mcp/issues/150)) ([b1ed683](https://github.com/todoist/comms-mcp/commit/b1ed6834973fae12f2bd87d392fa11d80b511b6f))
+
 ## [15.2.0](https://github.com/todoist/comms-mcp/compare/v15.1.2...v15.2.0) (2026-12-11)
 
 ### Features
