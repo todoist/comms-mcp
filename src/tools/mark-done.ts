@@ -99,6 +99,12 @@ const markDone = {
             throw new Error('Must provide either ids, workspaceId, or channelId')
         }
 
+        if (ids && (workspaceId || channelId)) {
+            throw new Error(
+                'Pass either ids or workspaceId/channelId, not both: with workspaceId or channelId every thread there is marked done.',
+            )
+        }
+
         if (type === 'conversation' && (workspaceId || channelId || clearUnread)) {
             throw new Error(
                 'Bulk operations (workspaceId, channelId, clearUnread) are only supported for threads',
