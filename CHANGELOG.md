@@ -1,3 +1,9 @@
+## [15.1.2](https://github.com/todoist/comms-mcp/compare/v15.1.1...v15.1.2) (2026-12-11)
+
+### Bug Fixes
+
+* **mark-done:** refuse ids together with workspaceId or channelId ([#147](https://github.com/todoist/comms-mcp/issues/147)) ([27cfbf1](https://github.com/todoist/comms-mcp/commit/27cfbf152c86ac5bd83496582e1976433d49c656))
+
 ## [15.1.1](https://github.com/todoist/comms-mcp/compare/v15.1.0...v15.1.1) (2026-12-10)
 
 ### Bug Fixes
