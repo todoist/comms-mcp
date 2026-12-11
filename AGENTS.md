@@ -7,6 +7,10 @@
 - **Never weaken a check to pass it.** Don't skip, delete or loosen tests, edit lint, type or test config to get green, or use `--no-verify`. If a check looks wrong, say so and stop.
 - **Report honestly:** what ran, what it showed, and what you did not verify.
 
+## Shared behaviour belongs in mcp-core
+
+This server is one of several built on [`@todoist/mcp-core`](https://github.com/todoist/mcp-core), with todoist-mcp and automations-mcp. Before making a change that isn't about Comms itself, such as how tools are registered or their results shaped, what the server advertises to clients (capabilities, `listChanged`, cache hints), or the options a host passes to `getMcpServer`, decide whether every server needs it. If they do, add it to mcp-core first and adopt it here, rather than building a local version the other servers then copy or miss. Only what is specific to Comms stays here: its API client, tools, instructions, output schemas and error formatting.
+
 ## Skills
 
 Use the matching skill without being asked. They live in `.agents/skills/` (Claude Code reads them through `.claude/skills/`).
@@ -50,7 +54,7 @@ Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) a
 
 ## Adding a New Tool
 
-A tool's `execute` returns `{ textContent, structuredContent }`. Registration, result shaping, null stripping and the schema contract suites come from [`@todoist/mcp-core`](https://github.com/todoist/mcp-core), which todoist-mcp and automations-mcp share; change shared behaviour there, not in a local copy.
+A tool's `execute` returns `{ textContent, structuredContent }`. Registration, result shaping, null stripping and the schema contract suites come from `@todoist/mcp-core` (see [Shared behaviour belongs in mcp-core](#shared-behaviour-belongs-in-mcp-core)).
 
 When adding a new tool, it must be registered in **all** of these locations:
 
