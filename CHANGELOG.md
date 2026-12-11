@@ -1,3 +1,9 @@
+## [15.2.2](https://github.com/todoist/comms-mcp/compare/v15.2.1...v15.2.2) (2026-12-11)
+
+### Bug Fixes
+
+* **ci:** trust a release that published and read npm's answer alone ([#151](https://github.com/todoist/comms-mcp/issues/151)) ([a403844](https://github.com/todoist/comms-mcp/commit/a403844dfbb9b9d4a3dea44db8a4368088f7c4d8))
+
 ## [15.2.1](https://github.com/todoist/comms-mcp/compare/v15.2.0...v15.2.1) (2026-12-11)
 
 ### Bug Fixes
