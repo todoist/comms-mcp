@@ -1,3 +1,4 @@
+import { CATALOGUE_CACHE_HINT } from '@todoist/mcp-core'
 import { createSkillsRegistrar, type McpSkill } from '@todoist/mcp-core/skills'
 import { catchUp } from './catch-up.js'
 import { findAndSummarise } from './find-and-summarise.js'
@@ -13,8 +14,8 @@ export const registeredSkills: readonly McpSkill[] = [catchUp, postAMessage, fin
 
 /**
  * Serves the skills on a server, before it connects. The skills change only with a release, so a
- * client may keep them for an hour; private, because the endpoint is authenticated.
+ * client may keep them as long as the rest of the catalogue.
  */
 export const registerSkills = createSkillsRegistrar(registeredSkills, {
-    cacheHint: { ttlMs: 60 * 60 * 1000, cacheScope: 'private' },
+    cacheHint: CATALOGUE_CACHE_HINT,
 })

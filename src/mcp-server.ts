@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server'
+import { CATALOGUE_CACHE_HINTS } from '@todoist/mcp-core'
 import type { McpServerOptions } from '@todoist/mcp-core/host'
 import { registerTools } from './mcp-helpers.js'
 import { registerSkills } from './skills/skills.js'
@@ -75,9 +76,13 @@ const icons = [
  * Create the MCP server.
  * @param token - The user's Comms API token.
  * @param baseUrl - Optional base URL for the Comms API.
+ * @param listChanged - Whether to tell clients that the tool and resource lists can change. A
+ * client told they can holds a `subscriptions/listen` stream open to hear about it. This package
+ * never sends list-changed notifications, so pass false unless the host sends them itself.
+ * Defaults to true, as earlier versions advertised.
  * @returns the MCP server.
  */
-function getMcpServer({ token, baseUrl }: McpServerOptions) {
+function getMcpServer({ token, baseUrl, listChanged = true }: McpServerOptions) {
     const server = new McpServer(
         {
             name: 'comms-mcp-server',
@@ -88,10 +93,14 @@ function getMcpServer({ token, baseUrl }: McpServerOptions) {
             icons,
         },
         {
+            // Set for resources too: the skills are served as resources, and the SDK advertises a
+            // change to any list it serves unless told otherwise.
             capabilities: {
-                tools: { listChanged: true },
+                tools: { listChanged },
+                resources: { listChanged },
             },
             instructions,
+            cacheHints: CATALOGUE_CACHE_HINTS,
         },
     )
 
