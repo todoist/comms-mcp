@@ -108,6 +108,10 @@ Integrations → Developer** and copy the API token, then export it as
 `COMMS_API_KEY` (or paste it into the MCP client config above). It has
 full access to your account, so keep it secret.
 
+### Serving it from a host
+
+A host that serves the server over HTTP, such as the hosted one at `https://ai.todoist.net/mcp/comms`, builds it per request with `getMcpServer({ token, baseUrl?, listChanged? })`. Pass `listChanged: false` unless the host sends list-changed notifications itself. This package never sends one: its tool and skill lists change only when a new version is deployed, and clients on the 2026-07-28 protocol pick that up when their cached lists expire, after an hour. A server that says its lists can change keeps each client's `subscriptions/listen` stream open with nothing to send on it. With `listChanged: false`, the stream is acknowledged with no notifications and closes at once.
+
 ## Using the tools
 
 ### 1. Install
