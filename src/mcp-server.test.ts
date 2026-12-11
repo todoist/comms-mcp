@@ -232,7 +232,7 @@ describe('change notifications', () => {
 // The lists change only when a new version is deployed, so a client can keep them for an hour
 // instead of fetching them again before every use.
 describe('catalogue caching', () => {
-    it.each(['server/discover', 'tools/list'])(
+    it.each(['server/discover', 'tools/list', 'resources/list', 'resources/templates/list'])(
         'should let a client keep %s for an hour, to itself',
         async (method) => {
             expect(await modernResult(method)).toMatchObject({
