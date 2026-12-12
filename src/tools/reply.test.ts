@@ -7,7 +7,6 @@ import {
     createMockConversationMessage,
     createMockThread,
     extractStructuredContent,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -69,8 +68,6 @@ describe(`${REPLY} tool`, () => {
                 notifyAudience: 'thread',
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -109,8 +106,6 @@ describe(`${REPLY} tool`, () => {
                 groups: undefined,
                 notifyAudience: undefined,
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.recipients).toEqual([TEST_IDS.USER_1, TEST_IDS.USER_2])
@@ -197,8 +192,6 @@ describe(`${REPLY} tool`, () => {
                 notifyAudience: undefined,
             })
 
-            expect(extractTextContent(result)).toContain('**Notified:** nobody')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.recipients).toEqual([])
             expect(structuredContent).not.toHaveProperty('groups')
@@ -226,7 +219,7 @@ describe(`${REPLY} tool`, () => {
                 groups: ['100'],
                 notifyAudience: undefined,
             })
-            expect(extractTextContent(result)).not.toContain('**Notified:** nobody')
+            expect(extractStructuredContent(result).groups).toEqual(['100'])
         })
 
         it('should notify the requested audience when recipients is empty and notifyAudience is set', async () => {
@@ -250,7 +243,7 @@ describe(`${REPLY} tool`, () => {
                 groups: undefined,
                 notifyAudience: 'thread',
             })
-            expect(extractTextContent(result)).not.toContain('**Notified:** nobody')
+            expect(extractStructuredContent(result).notifyAudience).toBe('thread')
         })
 
         it('should post a comment with recipients and groups', async () => {
@@ -358,7 +351,20 @@ describe(`${REPLY} tool`, () => {
                 content: 'This is my message',
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            const structuredContent = extractStructuredContent(result)
+            expect(structuredContent).toEqual(
+                expect.objectContaining({
+                    type: 'reply_result',
+                    success: true,
+                    targetType: 'conversation',
+                    targetId: TEST_IDS.CONVERSATION_1,
+                    replyId: mockMessage.id,
+                    content: 'This is my message',
+                }),
+            )
+            // Conversation replies take no notification lists.
+            expect(structuredContent).not.toHaveProperty('recipients')
+            expect(structuredContent).not.toHaveProperty('notifyAudience')
         })
 
         it('should reject groups for conversation messages', async () => {
@@ -458,8 +464,6 @@ describe(`${REPLY} tool`, () => {
             expect(mockCommsApi.comments.createComment).not.toHaveBeenCalled()
             expect(mockCommsApi.threads.reopenThread).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.threadAction).toBe('close')
             expect(structuredContent.replyId).toBe(mockComment.id)
@@ -489,11 +493,11 @@ describe(`${REPLY} tool`, () => {
                 directGroupMentions: [],
                 notifyAudience: undefined,
             })
-            expect(extractTextContent(result)).toContain('**Notified:** nobody')
+            expect(extractStructuredContent(result)).not.toHaveProperty('notifyAudience')
         })
 
-        // Comms notifies everyone in the thread whenever it is closed, so the reply cannot say nobody.
-        it('should not claim to notify nobody when closing with empty recipients', async () => {
+        // Comms notifies everyone in the thread whenever it is closed, so the reply is not silenced.
+        it('should not silence the reply when closing with empty recipients', async () => {
             mockCommsApi.threads.closeThread.mockResolvedValue(createMockComment())
 
             const result = await reply.execute(
@@ -514,7 +518,7 @@ describe(`${REPLY} tool`, () => {
                 groups: undefined,
                 notifyAudience: undefined,
             })
-            expect(extractTextContent(result)).not.toContain('**Notified:** nobody')
+            expect(extractStructuredContent(result).threadAction).toBe('close')
         })
 
         it('should reopen a thread with the reply when threadAction is reopen', async () => {
@@ -541,8 +545,6 @@ describe(`${REPLY} tool`, () => {
             })
             expect(mockCommsApi.comments.createComment).not.toHaveBeenCalled()
             expect(mockCommsApi.threads.closeThread).not.toHaveBeenCalled()
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.threadAction).toBe('reopen')
@@ -602,7 +604,7 @@ describe(`${REPLY} tool`, () => {
             })
             expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
             expect(extractStructuredContent(result).markedAsRead).toBe(true)
-            expect(extractTextContent(result)).toContain('**Marked as read:** yes\n')
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
         })
 
         it('should mark a conversation read through the posted message', async () => {
@@ -621,7 +623,7 @@ describe(`${REPLY} tool`, () => {
             })
             expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
             expect(extractStructuredContent(result).markedAsRead).toBe(true)
-            expect(extractTextContent(result)).toContain('**Marked as read:** yes\n')
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
         })
 
         it.each([
@@ -666,7 +668,8 @@ describe(`${REPLY} tool`, () => {
             expect(mockCommsApi.comments.createComment).toHaveBeenCalled()
             expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
             expect(extractStructuredContent(result).markedAsRead).toBe(false)
-            expect(extractTextContent(result)).not.toContain('Marked as read')
+            // Not marking was asked for, so there is no failure to report.
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
         })
 
         it('should leave a conversation unread when markAsRead is false', async () => {
@@ -687,7 +690,8 @@ describe(`${REPLY} tool`, () => {
             expect(mockCommsApi.conversationMessages.createMessage).toHaveBeenCalled()
             expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
             expect(extractStructuredContent(result).markedAsRead).toBe(false)
-            expect(extractTextContent(result)).not.toContain('Marked as read')
+            // Not marking was asked for, so there is no failure to report.
+            expect(extractStructuredContent(result)).not.toHaveProperty('notes')
         })
 
         it('should not mark anything read when the reply fails', async () => {
@@ -729,7 +733,9 @@ describe(`${REPLY} tool`, () => {
             expect(structuredContent.success).toBe(true)
             expect(structuredContent.replyId).toBe(TEST_IDS.MESSAGE_1)
             expect(structuredContent.markedAsRead).toBe(false)
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(structuredContent.notes).toEqual([
+                'The reply was posted, but the conversation was not marked read: Service unavailable.',
+            ])
             expect(consoleError).toHaveBeenCalledWith(
                 `${REPLY}: operations failed: Service unavailable`,
                 expect.objectContaining({
@@ -758,9 +764,9 @@ describe(`${REPLY} tool`, () => {
 
             expect(mockCommsApi.threads.markRead).not.toHaveBeenCalled()
             expect(extractStructuredContent(result).markedAsRead).toBe(false)
-            expect(extractTextContent(result)).toContain(
-                '**Marked as read:** no (Comms returned the comment without its position in the thread).',
-            )
+            expect(extractStructuredContent(result).notes).toEqual([
+                'The reply was posted, but the thread was not marked read: Comms returned the comment without its position in the thread.',
+            ])
             // No mark-read call was made, so none is logged as failing.
             expect(consoleError).not.toHaveBeenCalled()
             consoleError.mockRestore()

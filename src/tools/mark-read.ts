@@ -2,7 +2,7 @@ import type { CommsApi } from '@todoist/comms-sdk'
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
 import { limitedAll } from '../utils/concurrency.js'
-import { logOperationFailures, SAMPLE_LIMIT } from '../utils/degrade.js'
+import { logOperationFailures } from '../utils/degrade.js'
 import { MarkReadOutputSchema } from '../utils/output-schemas.js'
 import { markConversationFullyRead, markThreadFullyRead } from '../utils/read-position.js'
 import type { MarkReadItemType } from '../utils/target-types.js'
@@ -123,33 +123,6 @@ async function markAllThreads(
     }
 }
 
-/**
- * Lists IDs for the text output. In `all` mode the caller never supplied the
- * IDs and cannot act on them individually, so a workspace with hundreds of
- * unread items would only flood the context; the list is capped there while
- * `structuredContent` keeps every ID.
- */
-function formatIdList(ids: readonly string[], cap: number | null): string {
-    if (ids.length === 0) {
-        return 'none'
-    }
-    if (cap === null || ids.length <= cap) {
-        return ids.join(', ')
-    }
-    return `${ids.slice(0, cap).join(', ')} … and ${ids.length - cap} more`
-}
-
-function formatItemSection(label: string, items: MarkReadItems, mode: 'individual' | 'all') {
-    const cap = mode === 'all' ? SAMPLE_LIMIT : null
-    const lines = [`## ${label}`, '']
-    lines.push(`**Marked:** ${formatIdList(items.marked, cap)}`)
-    if (mode === 'individual') {
-        lines.push(`**Already read:** ${formatIdList(items.alreadyRead, cap)}`)
-    }
-    lines.push('')
-    return lines
-}
-
 const markRead = {
     name: ToolNames.MARK_READ,
     description:
@@ -229,43 +202,6 @@ const markRead = {
         logOperationFailures(ToolNames.MARK_READ, failed)
 
         const markedCount = threads.marked.length + conversations.marked.length
-        const alreadyReadCount = threads.alreadyRead.length + conversations.alreadyRead.length
-
-        const lines: string[] = ['# Mark Read', '']
-        lines.push(`**Workspace ID:** ${workspaceId}`)
-        lines.push(`**Mode:** ${mode === 'all' ? 'All unread in workspace' : 'Individual IDs'}`)
-        lines.push(`**Marked:** ${markedCount}`)
-        if (mode === 'individual') {
-            lines.push(`**Already read:** ${alreadyReadCount}`)
-        }
-        lines.push(`**Failed:** ${failed.length}`)
-        lines.push('')
-
-        if (mode === 'all' || threadIds.length > 0) {
-            lines.push(...formatItemSection('Threads', threads, mode))
-        }
-        if (mode === 'all' || conversationIds.length > 0) {
-            lines.push(...formatItemSection('Conversations', conversations, mode))
-        }
-
-        if (failed.length > 0) {
-            lines.push('## Failed', '')
-            for (const failure of failed) {
-                lines.push(`- ${failure.itemType} ${failure.item}: ${failure.error}`)
-            }
-            lines.push('')
-        }
-
-        lines.push('## Next Steps', '')
-        if (failed.length > 0) {
-            lines.push('Review failed items and retry if needed.')
-        } else if (markedCount === 0) {
-            lines.push('Nothing was unread, so no changes were made.')
-        } else {
-            lines.push(
-                'Items remain in the inbox. Use `mark-done` to archive them, or `fetch-inbox` with `onlyUnread: true` to see what is still unread.',
-            )
-        }
 
         const structuredContent: MarkReadStructured = {
             type: 'mark_read_result',
@@ -278,10 +214,7 @@ const markRead = {
             failureCount: failed.length,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof MarkReadOutputSchema.shape>
 

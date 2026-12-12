@@ -1,10 +1,9 @@
 import { getFullCommsURL } from '@todoist/comms-sdk'
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
-import { formatAttachmentsLine, normalizeAttachments } from '../utils/attachments.js'
-import { UNKNOWN_USER } from '../utils/constants.js'
+import { normalizeAttachments } from '../utils/attachments.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
-import { contentFields, deletedMarker, entryBody } from '../utils/deleted.js'
+import { contentFields } from '../utils/deleted.js'
 import {
     LoadThreadOutputSchema,
     type OutputAttachment,
@@ -12,7 +11,6 @@ import {
 } from '../utils/output-schemas.js'
 import {
     fetchSessionUserId,
-    formatReactionsLine,
     normalizeReactions,
     otherReactorIds,
     toOutputReactions,
@@ -120,7 +118,6 @@ const loadThread = {
         const userIds = new Set<number>([thread.creator])
         for (const comment of comments) {
             userIds.add(comment.creator)
-            if (comment.pinnedBy) userIds.add(comment.pinnedBy)
         }
         if (includeParticipants && thread.participants) {
             for (const participantId of thread.participants) {
@@ -163,28 +160,9 @@ const loadThread = {
             userLookup[id] = user.fullName
         }
 
-        // Build text content
         const creatorName = userLookup[thread.creator]
-        const lines: string[] = [
-            `# Thread: ${thread.title}`,
-            '',
-            `**Thread ID:** ${thread.id}`,
-            `**Channel:** ${channel.name}`,
-            `**Workspace ID:** ${thread.workspaceId}`,
-            `**Creator:** ${creatorName ?? UNKNOWN_USER} (${thread.creator})`,
-            `**Posted:** ${thread.posted.toISOString()}`,
-            `**Comments:** ${thread.commentCount}`,
-            `**Archived:** ${thread.isArchived ? 'Yes' : 'No'}`,
-            `**In Inbox:** ${thread.inInbox ? 'Yes' : 'No'}`,
-            `**Closed:** ${thread.closed ? 'Yes' : 'No'}`,
-            '',
-            '## Content',
-            '',
-            thread.content,
-            '',
-        ]
 
-        // Normalised once per thread and comment, for both the text and the structured content.
+        // Normalised once per thread and comment.
         const threadAttachments = normalizeAttachments(thread.attachments)
         const attachmentsByComment = new Map(
             comments.map((c) => [c.id, normalizeAttachments(c.attachments)]),
@@ -199,60 +177,6 @@ const loadThread = {
                 toOutputReactions(reactionsByComment.get(c.id) ?? [], nameOf, sessionUserId),
             ]),
         )
-
-        const threadAttachmentsLine = formatAttachmentsLine(threadAttachments)
-        if (threadAttachmentsLine) {
-            lines.push(threadAttachmentsLine)
-            lines.push('')
-        }
-        const threadReactionsLine = formatReactionsLine(threadOutputReactions, sessionUserId)
-        if (threadReactionsLine) {
-            lines.push(threadReactionsLine)
-            lines.push('')
-        }
-
-        lines.push(`## ${pinnedOnly ? 'Pinned comments' : 'Comments'} (${comments.length})`)
-        lines.push('')
-
-        for (const comment of comments) {
-            const commentDate = comment.posted.toISOString()
-            const commentCreatorName = userLookup[comment.creator]
-            const pinned =
-                comment.pinnedDate && comment.pinnedBy
-                    ? ` | **Pinned:** ${comment.pinnedDate.toISOString()} by ${userLookup[comment.pinnedBy] ?? UNKNOWN_USER} (${comment.pinnedBy})`
-                    : ''
-            lines.push(`### Comment ${comment.id}${deletedMarker(comment)}`)
-            lines.push(
-                `**Creator:** ${commentCreatorName ?? UNKNOWN_USER} (${comment.creator}) | **Posted:** ${commentDate}${pinned}`,
-            )
-            lines.push('')
-            lines.push(entryBody(comment, 'comment'))
-            const commentAttachmentsLine = formatAttachmentsLine(
-                attachmentsByComment.get(comment.id),
-            )
-            if (commentAttachmentsLine) {
-                lines.push('')
-                lines.push(commentAttachmentsLine)
-            }
-            const commentReactionsLine = formatReactionsLine(
-                outputReactionsByComment.get(comment.id) ?? [],
-                sessionUserId,
-            )
-            if (commentReactionsLine) {
-                lines.push('')
-                lines.push(commentReactionsLine)
-            }
-            lines.push('')
-        }
-
-        if (includeParticipants && thread.participants) {
-            lines.push('## Participants')
-            lines.push('')
-            const participantList = thread.participants
-                .map((id) => `${userLookup[id] ?? UNKNOWN_USER} (${id})`)
-                .join(', ')
-            lines.push(participantList)
-        }
 
         const structuredContent: LoadThreadStructured = {
             type: 'thread_data',
@@ -310,10 +234,7 @@ const loadThread = {
             totalComments: thread.commentCount,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof LoadThreadOutputSchema.shape>
 

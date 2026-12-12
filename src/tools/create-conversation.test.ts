@@ -5,7 +5,6 @@ import {
     createMockConversation,
     createMockConversationMessage,
     extractStructuredContent,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -58,8 +57,6 @@ describe(`${CREATE_CONVERSATION} tool`, () => {
                 conversationId: mockConversation.id,
                 content: 'Hello there',
             })
-
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual(

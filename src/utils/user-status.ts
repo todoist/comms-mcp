@@ -21,23 +21,4 @@ function toStatusOutput(status: UserStatus): StatusOutput {
     }
 }
 
-/** The status lines of a user-info text, in the same `**Label:** value` form as the rest. */
-function describeStatus(status: StatusOutput | undefined): string[] {
-    if (!status) {
-        return ['**Status:** none']
-    }
-
-    // A status has a message, an emoji or both.
-    const lines = [`**Status:** ${[status.emoji, status.message].filter(Boolean).join(' ')}`]
-    lines.push(`**Status Until:** ${status.activeUntil ?? 'no end'}`)
-    const effects = [
-        status.pauseNotifications ? 'Comms notifications paused' : undefined,
-        status.pauseActivity ? 'Karma and streaks paused' : undefined,
-    ].filter((effect): effect is string => effect !== undefined)
-    if (effects.length > 0) {
-        lines.push(`**Status Effects:** ${effects.join(', ')}`)
-    }
-    return lines
-}
-
-export { describeStatus, normaliseActiveUntil, toStatusOutput }
+export { normaliseActiveUntil, toStatusOutput }

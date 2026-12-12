@@ -3,7 +3,6 @@ import { vi } from 'vitest'
 import {
     createMockChannel,
     extractStructuredContent,
-    extractTextContent,
     TEST_ERRORS,
     TEST_IDS,
     usersByIds,
@@ -60,15 +59,6 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
             })
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('Found 2 channels')
-            expect(textContent).toContain('## [General]')
-            expect(textContent).toContain('## [Engineering]')
-            expect(textContent).toContain('**Public:** Yes')
-            expect(textContent).toContain('**Public:** No')
-            expect(textContent).toContain('Alice Johnson')
-            expect(textContent).toContain('Bob Smith')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_channels',
@@ -102,9 +92,6 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('No channels found.')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_channels',
@@ -125,11 +112,11 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('Found 1 channel in')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalChannels).toBe(1)
+            expect(structuredContent.channels.map((channel) => channel.id)).toEqual([
+                TEST_IDS.CHANNEL_1,
+            ])
         })
     })
 
@@ -146,9 +133,6 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Description:** Main discussion channel')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.channels[0]).toHaveProperty(
@@ -168,9 +152,6 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).not.toContain('**Description:**')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.channels[0]).not.toHaveProperty('description')
         })
@@ -187,9 +168,6 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Archived:** Yes')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.channels[0].archived).toBe(true)
@@ -267,18 +245,15 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 mockCommsApi,
             )
 
-            // Resolved creator gets a name; the failing one shows the raw ID
-            const text = extractTextContent(result)
-            expect(text).toContain(`Alice (${TEST_IDS.USER_1})`)
-            expect(text).toContain(`**Creator:** ${TEST_IDS.USER_2}`)
-
-            const structured = result.structuredContent as {
-                channels: Array<{ creatorId: number; creatorName?: string }>
-            }
-            const aliceChannel = structured.channels.find((c) => c.creatorId === TEST_IDS.USER_1)
-            const orphanChannel = structured.channels.find((c) => c.creatorId === TEST_IDS.USER_2)
-            expect(aliceChannel?.creatorName).toBe('Alice')
-            expect(orphanChannel?.creatorName).toBeUndefined()
+            // Resolved creator gets a name; the failing one keeps only the raw ID
+            const { channels } = extractStructuredContent(result)
+            expect(
+                channels.map((c) => ({ creatorId: c.creatorId, creatorName: c.creatorName })),
+            ).toEqual([
+                { creatorId: TEST_IDS.USER_1, creatorName: 'Alice' },
+                { creatorId: TEST_IDS.USER_2, creatorName: undefined },
+            ])
+            expect(channels[1]).not.toHaveProperty('creatorName')
         })
     })
 

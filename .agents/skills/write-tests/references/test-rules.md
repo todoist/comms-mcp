@@ -42,9 +42,9 @@ None exist today. `.only` fails in CI (`CI=true`, which `npm run verify` sets to
 
 None exist today. Use fake timers (`vi.useFakeTimers`) or wait on the event, not `setTimeout`.
 
-## 7. Snapshots only for model-facing text
+## 7. No snapshots of results
 
-`toMatchSnapshot()` on `extractTextContent(result)` is fine: that text is what the model reads, and its exact wording matters. All 60 snapshots here are of that kind. It must sit next to assertions on `structuredContent` or the API call, so the behaviour is not only in the snapshot (`src/tools/reply.test.ts:287` asserts the call, then snapshots the text). Flag a snapshot of structured data, or a snapshot as the only assertion of a test about behaviour. Read every snapshot diff before updating it.
+Tools return structured data only, so assert the `structuredContent` fields that matter, and the `notes` text where a note is the behaviour. Flag a snapshot of structured data: it passes whatever the result holds once updated, and nobody reads a large snapshot diff.
 
 ## 8. Reading source files is for contracts
 

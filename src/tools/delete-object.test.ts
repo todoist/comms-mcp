@@ -5,7 +5,6 @@ import {
     createMockComment,
     createMockConversationMessage,
     createMockThread,
-    extractTextContent,
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -49,7 +48,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             )
 
             expect(mockCommsApi.threads.deleteThread).toHaveBeenCalledWith(TEST_IDS.THREAD_1)
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual({
@@ -90,7 +88,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             )
 
             expect(mockCommsApi.comments.deleteComment).toHaveBeenCalledWith(TEST_IDS.COMMENT_1)
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual({
@@ -135,7 +132,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockCommsApi.conversationMessages.deleteMessage).toHaveBeenCalledWith(
                 TEST_IDS.MESSAGE_1,
             )
-            expect(extractTextContent(result)).toMatchSnapshot()
 
             const { structuredContent } = result
             expect(structuredContent).toEqual({
@@ -306,6 +302,9 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     success: false,
                     targetType: 'thread',
                     threadId: 'id-1',
+                    notes: [
+                        "Not deleted: the user declined to delete the thread (id=id-1). Don't try again unless they ask.",
+                    ],
                 },
             },
             {
@@ -315,6 +314,9 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     success: false,
                     targetType: 'comment',
                     commentId: 'id-1',
+                    notes: [
+                        "Not deleted: the user declined to delete the comment (id=id-1). Don't try again unless they ask.",
+                    ],
                 },
             },
             {
@@ -324,6 +326,9 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     success: false,
                     targetType: 'message',
                     messageId: 'id-1',
+                    notes: [
+                        "Not deleted: the user declined to delete the message (id=id-1). Don't try again unless they ask.",
+                    ],
                 },
             },
         ])(
@@ -339,9 +344,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
                 expect(mockCommsApi.comments.deleteComment).not.toHaveBeenCalled()
                 expect(mockCommsApi.conversationMessages.deleteMessage).not.toHaveBeenCalled()
                 expect(result.structuredContent).toEqual(structuredContent)
-                expect(result.textContent).toBe(
-                    `Not deleted: the user declined to delete the ${targetType} (id=id-1). Don't try again unless they ask.`,
-                )
             },
         )
     })

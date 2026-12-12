@@ -4,7 +4,6 @@ import {
     createMockConversation,
     createMockUser,
     extractStructuredContent,
-    extractTextContent,
     TEST_ERRORS,
     TEST_IDS,
     usersByIds,
@@ -108,14 +107,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 limit: 21,
             })
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('Found 2 conversations')
-            expect(textContent).toContain('## [Project Discussion]')
-            expect(textContent).toContain('## [Design Review]')
-            expect(textContent).toContain('Alice Johnson')
-            expect(textContent).toContain('Bob Smith')
-            expect(textContent).toContain('Carol Davis')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_conversations',
@@ -148,9 +139,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('No conversations found.')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_conversations',
@@ -174,16 +162,13 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('Found 1 conversation in')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalConversations).toBe(1)
         })
     })
 
     describe('conversation details', () => {
-        it('should fall back to "Conversation <id>" heading when title is missing', async () => {
+        it('should leave out the title when it is missing', async () => {
             mockCommsApi.conversations.getConversations.mockResolvedValue([
                 createMockConversation({ title: undefined }),
             ])
@@ -195,9 +180,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`## [Conversation ${TEST_IDS.CONVERSATION_1}]`)
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.conversations[0]).not.toHaveProperty('title')
@@ -215,9 +197,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Snippet:** Last message preview')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.conversations[0]).toHaveProperty(
@@ -239,9 +218,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).not.toContain('**Snippet:**')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.conversations[0]).not.toHaveProperty('snippet')
         })
@@ -258,9 +234,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Archived:** Yes')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.conversations[0].archived).toBe(true)
@@ -317,9 +290,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`**Participants:** ${TEST_IDS.USER_1}, Bob`)
-
             // participantNames stays positionally aligned with userIds: the unresolved
             // first user falls back to its stringified ID, the second resolves to a name.
             const structuredContent = extractStructuredContent(result)
@@ -331,7 +301,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             expect(conversation.participantNames).toEqual([String(TEST_IDS.USER_1), 'Bob'])
         })
 
-        it('should cap displayed participants at five and summarize the rest', async () => {
+        it('should name only the first five participants and keep every ID', async () => {
             const userIds = [101, 102, 103, 104, 105, 106, 107]
             mockCommsApi.conversations.getConversations.mockResolvedValue([
                 createMockConversation({ id: TEST_IDS.CONVERSATION_1, userIds }),
@@ -344,12 +314,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(
-                '**Participants:** User 101, User 102, User 103, User 104, User 105, and 2 more',
-            )
-            expect(textContent).not.toContain('User 106')
 
             const structuredContent = extractStructuredContent(result)
             const conversation = structuredContent.conversations[0] as {
@@ -395,9 +359,11 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
             expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledTimes(1)
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('User 1000')
-            expect(textContent).toContain('User 1024')
+            const structuredContent = extractStructuredContent(result) as {
+                conversations: Array<{ participantNames?: string[] }>
+            }
+            expect(structuredContent.conversations[0]?.participantNames).toEqual(['User 1000'])
+            expect(structuredContent.conversations[24]?.participantNames).toEqual(['User 1024'])
         })
     })
 
@@ -514,9 +480,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             expect(structuredContent.totalConversations).toBe(2)
             expect(structuredContent.hasMore).toBe(true)
             expect(structuredContent.cursor).toEqual(expect.any(String))
-            expect(extractTextContent(result)).toContain(
-                'More results available. Use the cursor to fetch the next page.',
-            )
         })
 
         it('should report no more pages when the API returns limit rows or fewer', async () => {
@@ -531,7 +494,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             expect(structuredContent.totalConversations).toBe(2)
             expect(structuredContent.hasMore).toBe(false)
             expect(structuredContent).not.toHaveProperty('cursor')
-            expect(extractTextContent(result)).not.toContain('More results available')
         })
 
         it('should continue after the last row of the previous page', async () => {
@@ -639,7 +601,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             expect(structuredContent.totalConversations).toBe(2)
             expect(structuredContent).not.toHaveProperty('hasMore')
             expect(structuredContent).not.toHaveProperty('cursor')
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(structuredContent).not.toHaveProperty('notes')
         })
 
         it('should find the conversation with only you for an empty array', async () => {
@@ -783,8 +745,10 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
                 conversations: [],
                 totalConversations: 0,
+                notes: [
+                    'No active conversation has exactly these participants. Set includeArchived to true to also search archived conversations.',
+                ],
             })
-            expect(extractTextContent(result)).toMatchSnapshot()
         })
 
         it('should not suggest includeArchived when archived conversations were searched', async () => {
@@ -799,7 +763,12 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).not.toContain('includeArchived')
+            expect(extractStructuredContent(result)).toEqual({
+                type: 'list_conversations',
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                conversations: [],
+                totalConversations: 0,
+            })
         })
 
         it.each([
@@ -883,12 +852,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             expect(mockCommsApi.conversations.getConversation).toHaveBeenCalledWith(
                 TEST_IDS.CONVERSATION_2,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('Found 1 conversation in')
-            expect(textContent).toContain('## [Outcasts]')
-            expect(textContent).toContain('**Participants:** Alice')
-            expect(textContent).not.toContain('First page chat')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
@@ -1018,7 +981,12 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toContain('No conversations found.')
+            expect(extractStructuredContent(result)).toEqual({
+                type: 'list_conversations',
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                conversations: [],
+                totalConversations: 0,
+            })
             consoleError.mockRestore()
         })
 
@@ -1046,7 +1014,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
-            expect(extractTextContent(result)).toContain('No conversations found.')
             expect(extractStructuredContent(result)).toEqual({
                 type: 'list_conversations',
                 workspaceId: TEST_IDS.WORKSPACE_1,
@@ -1145,7 +1112,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             ])
             expect(structuredContent).not.toHaveProperty('hasMore')
             expect(structuredContent).not.toHaveProperty('cursor')
-            expect(extractTextContent(result)).not.toContain('More results available')
         })
 
         it('should keep walking past a page whose hits are all archived', async () => {

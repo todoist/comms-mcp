@@ -170,43 +170,6 @@ export const TEST_ERRORS = {
 } as const
 
 /**
- * Extracts the text content from a tool output for snapshot testing.
- * This allows tests to match against just the text content while tools return structured output.
- */
-export function extractTextContent(toolOutput: unknown): string {
-    if (typeof toolOutput === 'string') {
-        return toolOutput
-    }
-
-    // A tool's own result, as `execute` returns it.
-    if (
-        typeof toolOutput === 'object' &&
-        toolOutput !== null &&
-        'textContent' in toolOutput &&
-        typeof toolOutput.textContent === 'string'
-    ) {
-        return toolOutput.textContent
-    }
-
-    if (typeof toolOutput === 'object' && toolOutput !== null && 'content' in toolOutput) {
-        const output = toolOutput as { content: unknown }
-        if (
-            Array.isArray(output.content) &&
-            output.content[0] &&
-            typeof output.content[0] === 'object' &&
-            output.content[0] !== null &&
-            'type' in output.content[0] &&
-            'text' in output.content[0] &&
-            output.content[0].type === 'text'
-        ) {
-            return output.content[0].text as string
-        }
-    }
-
-    throw new Error('Expected tool output to have text content')
-}
-
-/**
  * Extracts the structured content from a tool output for testing: a tool's own result, or the
  * MCP result registration builds from it, which carries it in `structuredContent`.
  */

@@ -115,39 +115,6 @@ const getGroups = {
                 : undefined
         const membersUnresolved = memberLookup === null
 
-        const lines: string[] = ['# Workspace Groups', '']
-
-        lines.push(`**Workspace ID:** ${workspaceId}`)
-        lines.push(
-            `**Total Groups:** ${totalGroups}${searchText ? ` (${filteredGroups.length} matching search)` : ''}`,
-        )
-        if (membersUnresolved) {
-            lines.push(
-                '**Note:** Member names could not be looked up (the workspace directory was unavailable), so members are listed by user ID only.',
-            )
-        }
-        lines.push('')
-
-        if (filteredGroups.length === 0) {
-            lines.push('No groups found.')
-        } else {
-            for (const group of filteredGroups) {
-                lines.push(`## ${group.name}`)
-                lines.push(`**ID:** ${group.id}`)
-                lines.push(`**Members:** ${group.userIds.length}`)
-                if (includeMembers) {
-                    for (const member of toMembers(group.userIds, memberLookup)) {
-                        const name = member.name ?? `user:${member.id}`
-                        const email = member.email ? ` <${member.email}>` : ''
-                        lines.push(`- ${name} (id:${member.id})${email}`)
-                    }
-                }
-                lines.push('')
-            }
-        }
-
-        const textContent = lines.join('\n')
-
         const structuredContent: GetGroupsStructured = {
             type: 'get_groups',
             workspaceId,
@@ -160,12 +127,14 @@ const getGroups = {
             })),
             totalGroups,
             filteredGroups: filteredGroups.length,
+            ...(membersUnresolved && {
+                notes: [
+                    'Member names could not be looked up (the workspace directory was unavailable), so members are listed by user ID only.',
+                ],
+            }),
         }
 
-        return {
-            textContent,
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof GetGroupsOutputSchema.shape>
 

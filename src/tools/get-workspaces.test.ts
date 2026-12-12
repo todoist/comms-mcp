@@ -3,7 +3,6 @@ import { vi } from 'vitest'
 import {
     createMockWorkspace,
     extractStructuredContent,
-    extractTextContent,
     TEST_ERRORS,
     TEST_IDS,
 } from '../utils/test-helpers.js'
@@ -73,19 +72,6 @@ describe(`${GET_WORKSPACES} tool`, () => {
 
         expect(mockCommsApi.workspaces.getWorkspaces).toHaveBeenCalledWith()
 
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain('Found 2 workspaces:')
-        expect(textContent).toContain('Test Workspace')
-        expect(textContent).toContain('Second Workspace')
-        expect(textContent).toContain(`**ID:** ${TEST_IDS.WORKSPACE_1}`)
-        expect(textContent).toContain(`**ID:** ${TEST_IDS.WORKSPACE_2}`)
-        expect(textContent).toContain(`**Creator:** Test User (${TEST_IDS.USER_1})`)
-        expect(textContent).toContain(
-            `**Default Conversation:** [Team Discussion](https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/msg/${TEST_IDS.CONVERSATION_1}/) (${TEST_IDS.CONVERSATION_1})`,
-        )
-        expect(textContent).toContain(`**Plan:** free`)
-        expect(textContent).toContain(`**Plan:** unlimited`)
-
         const structuredContent = extractStructuredContent(result)
         expect(structuredContent).toEqual({
             type: 'get_workspaces',
@@ -100,7 +86,7 @@ describe(`${GET_WORKSPACES} tool`, () => {
                     defaultConversation: mockWorkspace1.defaultConversation,
                     defaultConversationTitle: 'Team Discussion',
                     defaultConversationUrl: `https://comms.todoist.com/${mockWorkspace1.id}/msg/${mockWorkspace1.defaultConversation}/`,
-                    plan: mockWorkspace1.plan,
+                    plan: 'free',
                 }),
                 expect.objectContaining({
                     id: mockWorkspace2.id,
@@ -112,7 +98,7 @@ describe(`${GET_WORKSPACES} tool`, () => {
                     defaultConversation: mockWorkspace2.defaultConversation,
                     defaultConversationTitle: 'Team Discussion',
                     defaultConversationUrl: `https://comms.todoist.com/${mockWorkspace2.id}/msg/${mockWorkspace2.defaultConversation}/`,
-                    plan: mockWorkspace2.plan,
+                    plan: 'unlimited',
                 }),
             ],
         })
@@ -127,21 +113,16 @@ describe(`${GET_WORKSPACES} tool`, () => {
 
         const result = await getWorkspaces.execute({}, mockCommsApi)
 
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain('Found 1 workspace:')
-        expect(textContent).toContain('Test Workspace')
-
         const structuredContent = extractStructuredContent(result)
-        expect(structuredContent.workspaces).toHaveLength(1)
+        expect(structuredContent.workspaces.map((workspace) => workspace.name)).toEqual([
+            'Test Workspace',
+        ])
     })
 
     it('should handle no workspaces', async () => {
         mockCommsApi.workspaces.getWorkspaces.mockResolvedValue([])
 
         const result = await getWorkspaces.execute({}, mockCommsApi)
-
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain('No workspaces found.')
 
         const structuredContent = extractStructuredContent(result)
         expect(structuredContent.workspaces).toHaveLength(0)
@@ -158,9 +139,13 @@ describe(`${GET_WORKSPACES} tool`, () => {
 
         const result = await getWorkspaces.execute({}, mockCommsApi)
 
-        const textContent = extractTextContent(result)
-        expect(textContent).not.toContain('Default Conversation')
-        expect(textContent).not.toContain('Plan:')
+        const workspace = extractStructuredContent(result).workspaces[0]
+        expect(workspace).toBeDefined()
+        expect(workspace).not.toHaveProperty('defaultConversation')
+        expect(workspace).not.toHaveProperty('defaultConversationTitle')
+        expect(workspace).not.toHaveProperty('defaultConversationUrl')
+        expect(workspace).not.toHaveProperty('plan')
+        expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
     })
 
     it('should handle conversations without titles', async () => {
@@ -175,9 +160,12 @@ describe(`${GET_WORKSPACES} tool`, () => {
 
         const result = await getWorkspaces.execute({}, mockCommsApi)
 
-        const textContent = extractTextContent(result)
-        expect(textContent).toContain(
-            `**Default Conversation:** [Conversation with users: ${TEST_IDS.USER_1}, ${TEST_IDS.USER_2}](https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/msg/${TEST_IDS.CONVERSATION_1}/) (${TEST_IDS.CONVERSATION_1})`,
+        expect(extractStructuredContent(result).workspaces[0]).toEqual(
+            expect.objectContaining({
+                defaultConversation: TEST_IDS.CONVERSATION_1,
+                defaultConversationTitle: `Conversation with users: ${TEST_IDS.USER_1}, ${TEST_IDS.USER_2}`,
+                defaultConversationUrl: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/msg/${TEST_IDS.CONVERSATION_1}/`,
+            }),
         )
     })
 

@@ -116,7 +116,6 @@ describe('dropNonCiEnv', () => {
     it('removes the variables CI never sets, says so, and keeps the rest', () => {
         const env: NodeJS.ProcessEnv = {
             COMMS_API_KEY: 'x',
-            USE_STRUCTURED_CONTENT: 'true',
             MCP_TOKEN_BUDGET: '99999',
             PATH: '/bin',
         }
@@ -125,7 +124,6 @@ describe('dropNonCiEnv', () => {
         expect(env).toEqual({ PATH: '/bin' })
         expect(lines).toEqual([
             'Ignoring COMMS_API_KEY: CI does not set it.',
-            'Ignoring USE_STRUCTURED_CONTENT: CI does not set it.',
             'Ignoring MCP_TOKEN_BUDGET: CI does not set it.',
         ])
     })

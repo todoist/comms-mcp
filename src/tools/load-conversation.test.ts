@@ -5,7 +5,6 @@ import {
     createMockConversation,
     createMockConversationMessage,
     createMockUser,
-    extractTextContent,
     TEST_IDS,
     usersByIds,
 } from '../utils/test-helpers.js'
@@ -72,10 +71,12 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 TEST_IDS.CONVERSATION_1,
             )
             expect(mockCommsApi.conversationMessages.getMessages).not.toHaveBeenCalled()
-            expect(extractTextContent(result)).toContain('## Pinned messages (1)')
+            expect(result.structuredContent.messages).toEqual([
+                expect.objectContaining({ id: TEST_IDS.MESSAGE_2 }),
+            ])
         })
 
-        it('should mark which messages are pinned, and by whom, even if they left', async () => {
+        it('should mark which messages are pinned, and by whom', async () => {
             mockCommsApi.conversations.getConversation.mockResolvedValue(
                 createMockConversation({ userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2] }),
             )
@@ -96,9 +97,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 mockCommsApi,
             )
 
-            const text = extractTextContent(result)
-            expect(text).toContain('**Pinned:** 2026-11-27T09:00:00.000Z by Former Member')
-            expect(text.match(/\*\*Pinned:\*\*/g)).toHaveLength(1)
             expect(result.structuredContent.messages).toEqual([
                 expect.objectContaining({
                     id: TEST_IDS.MESSAGE_1,
@@ -131,12 +129,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 mockCommsApi,
             )
 
-            const lines = extractTextContent(result).split('\n')
-            expect(lines).toContain(`### Message ${TEST_IDS.MESSAGE_1} (deleted)`)
-            expect(lines).toContain('_This message was deleted._')
-            expect(lines).toContain(`### Message ${TEST_IDS.MESSAGE_2}`)
-            expect(lines).toContain('Still here')
-            expect(lines).not.toContain('-')
             const { messages } = LoadConversationOutputSchema.parse(result.structuredContent)
             expect(messages[0]).toMatchObject({ id: TEST_IDS.MESSAGE_1, deleted: true })
             expect(messages[0]).not.toHaveProperty('content')
@@ -181,8 +173,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -197,6 +187,10 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 TEST_IDS.USER_1,
                 TEST_IDS.USER_2,
             ])
+            expect(structuredContent?.conversation.participantNames).toEqual([
+                'Test User 1',
+                'Test User 2',
+            ])
             expect(structuredContent?.messages).toHaveLength(2)
             const { messages } = structuredContent || {}
             if (messages?.[0]) {
@@ -204,6 +198,31 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 expect(messages[0].posted).toBe('2024-01-01T00:00:00.000Z')
                 expect(messages[0].creatorName).toBe('Test User 1')
             }
+        })
+
+        it('should keep participantNames aligned with userIds when a name does not resolve', async () => {
+            const mockConversation = createMockConversation({
+                userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
+            })
+            mockCommsApi.conversations.getConversation.mockResolvedValue(mockConversation)
+            mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds([
+                    makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
+                ]),
+            )
+
+            const result = await loadConversation.execute(
+                { conversationId: TEST_IDS.CONVERSATION_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.conversation.participantNames).toEqual([
+                'Test User 1',
+                String(TEST_IDS.USER_2),
+                'Test User 3',
+            ])
         })
 
         it('should load conversation without participants when includeParticipants is false', async () => {
@@ -225,9 +244,8 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).not.toContain('## Participants')
+            expect(result.structuredContent.conversation.userIds).toEqual([])
+            expect(result.structuredContent.conversation.participantNames).toBeUndefined()
         })
 
         it('should filter messages by date range', async () => {
@@ -251,12 +269,11 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
 
             expect(mockCommsApi.conversationMessages.getMessages).toHaveBeenCalledWith(
                 expect.objectContaining({
-                    newerThan: expect.any(Date),
-                    olderThan: expect.any(Date),
+                    newerThan: new Date('2024-01-01'),
+                    olderThan: new Date('2024-01-31'),
                 }),
             )
-
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent.messages).toEqual([])
         })
 
         it('should handle conversation with no messages', async () => {
@@ -272,12 +289,18 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractTextContent(result)).toMatchSnapshot()
+            expect(result.structuredContent.messages).toEqual([])
+            expect(result.structuredContent.conversation).toEqual(
+                expect.objectContaining({
+                    id: TEST_IDS.CONVERSATION_1,
+                    userIds: mockConversation.userIds,
+                }),
+            )
         })
     })
 
     describe('attachments', () => {
-        it('surfaces message attachments in structured + text output', async () => {
+        it('surfaces message attachments', async () => {
             const mockConversation = createMockConversation({
                 userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
             })
@@ -317,11 +340,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 fileName: 'report.pdf',
                 url: sampleAttachment.url,
             })
-
-            const text = extractTextContent(result)
-            expect(text).toContain('**Attachments (1):**')
-            expect(text).toContain('report.pdf')
-            expect(text).toContain(sampleAttachment.url)
         })
     })
 
@@ -384,9 +402,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                     reactedByMe: false,
                 },
             ])
-            expect(extractTextContent(result)).toContain(
-                `**Reactions:** 1️⃣ 2 (Test User 1 (${TEST_IDS.USER_1}, you), Test User 2 (${TEST_IDS.USER_2})); 2️⃣ 1 (Former Member (${TEST_IDS.USER_3}))`,
-            )
         })
 
         it('reports no reactions as an empty list, without looking up the session user', async () => {
@@ -398,11 +413,10 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             ])
 
             expect(result.structuredContent.messages.map((m) => m.reactions)).toEqual([[], []])
-            expect(extractTextContent(result)).not.toContain('**Reactions:**')
             expect(mockCommsApi.users.getSessionUser).not.toHaveBeenCalled()
         })
 
-        it('names a reactor who cannot be resolved as an unknown user', async () => {
+        it('leaves out the name of a reactor who cannot be resolved', async () => {
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
             mockCommsApi.users.getSessionUser.mockResolvedValue(
                 createMockUser({ id: TEST_IDS.USER_1 }),
@@ -415,9 +429,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
                 { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_3 }], reactedByMe: false },
             ])
-            expect(extractTextContent(result)).toContain(
-                `**Reactions:** 👍 1 (Unknown user (${TEST_IDS.USER_3}))`,
-            )
         })
 
         it("keeps the participants' names when looking up the other reactors fails", async () => {
@@ -442,12 +453,15 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 }),
             ])
 
-            const text = extractTextContent(result)
-            expect(text).toContain('**Creator:** Test User 2')
-            expect(text).toContain(
-                `**Reactions:** 👍 2 (Test User 1 (${TEST_IDS.USER_1}, you), Unknown user (${TEST_IDS.USER_3}))`,
-            )
             expect(result.structuredContent.messages[0]?.creatorName).toBe('Test User 2')
+            expect(result.structuredContent.messages[0]?.reactions).toEqual([
+                {
+                    emoji: '👍',
+                    count: 2,
+                    users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }, { id: TEST_IDS.USER_3 }],
+                    reactedByMe: true,
+                },
+            ])
             expect(consoleError).toHaveBeenCalledWith(
                 `${LOAD_CONVERSATION}: failed to resolve reactor`,
                 {
@@ -474,9 +488,6 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
             expect(result.structuredContent.messages[0]?.reactions).toEqual([
                 { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }] },
             ])
-            expect(extractTextContent(result)).toContain(
-                `**Reactions:** 👍 1 (Test User 1 (${TEST_IDS.USER_1}))\n`,
-            )
             expect(consoleError).toHaveBeenCalledWith(
                 `${LOAD_CONVERSATION}: failed to resolve session user`,
                 { error: { name: 'Error', message: 'Service unavailable' } },

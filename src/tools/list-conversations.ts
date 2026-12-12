@@ -63,6 +63,7 @@ type ListConversationsStructured = Record<string, unknown> & {
     totalConversations: number
     hasMore?: boolean
     cursor?: string
+    notes?: string[]
 }
 
 type ConversationPage = {
@@ -75,8 +76,8 @@ type ConversationResults = {
     conversations: Conversation[]
     // Absent when the results are complete rather than one page of many.
     page?: { hasMore: boolean; cursor?: string }
-    // Shown instead of the list when nothing matched.
-    emptyHint?: string
+    // A caveat to report when nothing matched.
+    emptyNote?: string
 }
 
 // The API's compound `(lastActive, id)` keyset: rows strictly older than this
@@ -331,30 +332,21 @@ async function findConversationsByParticipants(
         ...(includeArchived
             ? {}
             : {
-                  emptyHint:
+                  emptyNote:
                       'No active conversation has exactly these participants. Set includeArchived to true to also search archived conversations.',
               }),
     }
 }
 
-function getPageOutput(page: ConversationResults['page']): {
-    lines: string[]
-    fields: { hasMore?: boolean; cursor?: string }
+function getPageFields(page: ConversationResults['page']): {
+    hasMore?: boolean
+    cursor?: string
 } {
     if (!page) {
-        return { lines: [], fields: {} }
+        return {}
     }
     const { hasMore, cursor } = page
-    return {
-        lines: hasMore
-            ? [
-                  '## Next Steps',
-                  '',
-                  'More results available. Use the cursor to fetch the next page.',
-              ]
-            : [],
-        fields: { hasMore, ...(cursor ? { cursor } : {}) },
-    }
+    return { hasMore, ...(cursor ? { cursor } : {}) }
 }
 
 function toResults({ conversations, ...page }: ConversationPage): ConversationResults {
@@ -364,26 +356,18 @@ function toResults({ conversations, ...page }: ConversationPage): ConversationRe
 async function generateConversationsList(
     client: CommsApi,
     workspaceId: number,
-    { conversations, page, emptyHint }: ConversationResults,
-): Promise<{ textContent: string; structuredContent: ListConversationsStructured }> {
-    const pageOutput = getPageOutput(page)
+    { conversations, page, emptyNote }: ConversationResults,
+): Promise<ListConversationsStructured> {
+    const pageFields = getPageFields(page)
 
     if (conversations.length === 0) {
         return {
-            textContent: [
-                '# Conversations',
-                '',
-                'No conversations found.',
-                ...(emptyHint ? ['', emptyHint] : []),
-                ...(pageOutput.lines.length > 0 ? ['', ...pageOutput.lines] : []),
-            ].join('\n'),
-            structuredContent: {
-                type: 'list_conversations',
-                workspaceId,
-                conversations: [],
-                totalConversations: 0,
-                ...pageOutput.fields,
-            },
+            type: 'list_conversations',
+            workspaceId,
+            conversations: [],
+            totalConversations: 0,
+            ...pageFields,
+            ...(emptyNote ? { notes: [emptyNote] } : {}),
         }
     }
 
@@ -412,44 +396,7 @@ async function generateConversationsList(
         return displayIds.map((id) => participantLookup[id] ?? String(id))
     }
 
-    const lines: string[] = ['# Conversations', '']
-    lines.push(
-        `Found ${conversations.length} conversation${conversations.length === 1 ? '' : 's'} in workspace ${workspaceId}:`,
-        '',
-    )
-
-    for (const conversation of conversations) {
-        const conversationUrl = conversation.url ?? getConversationUrl(workspaceId, conversation.id)
-        const heading = conversation.title?.trim()
-            ? conversation.title
-            : `Conversation ${conversation.id}`
-
-        lines.push(`## [${heading}](${conversationUrl})`)
-        lines.push(`**ID:** ${conversation.id}`)
-        lines.push(`**Archived:** ${conversation.archived ? 'Yes' : 'No'}`)
-        lines.push(`**Last Active:** ${conversation.lastActive.toISOString()}`)
-
-        const displayIds = displayUserIdsByConversation.get(conversation.id) ?? []
-        const displayNames = displayNamesFor(displayIds)
-        const remaining = conversation.userIds.length - displayIds.length
-        const participantsSummary =
-            remaining > 0
-                ? `${displayNames.join(', ')}, and ${remaining} more`
-                : displayNames.join(', ')
-        lines.push(`**Participants:** ${participantsSummary}`)
-
-        if (conversation.snippet) {
-            lines.push(`**Snippet:** ${conversation.snippet}`)
-        }
-
-        lines.push('')
-    }
-
-    lines.push(...pageOutput.lines)
-
-    const textContent = lines.join('\n')
-
-    const structuredContent: ListConversationsStructured = {
+    return {
         type: 'list_conversations',
         workspaceId,
         conversations: conversations.map((conversation) => {
@@ -470,10 +417,8 @@ async function generateConversationsList(
             }
         }),
         totalConversations: conversations.length,
-        ...pageOutput.fields,
+        ...pageFields,
     }
-
-    return { textContent, structuredContent }
 }
 
 const listConversations = {
@@ -524,12 +469,9 @@ const listConversations = {
             )
         }
 
-        const result = await generateConversationsList(client, workspaceId, results)
+        const structuredContent = await generateConversationsList(client, workspaceId, results)
 
-        return {
-            textContent: result.textContent,
-            structuredContent: result.structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof ListConversationsOutputSchema.shape>
 

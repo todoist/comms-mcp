@@ -2,7 +2,6 @@ import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
 import {
     extractStructuredContent,
-    extractTextContent,
     TEST_ERRORS,
     TEST_IDS,
     usersByIds,
@@ -83,13 +82,6 @@ describe(`${GET_USERS} tool`, () => {
                 workspaceId: TEST_IDS.WORKSPACE_1,
             })
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain(`**Workspace ID:** ${TEST_IDS.WORKSPACE_1}`)
-            expect(textContent).toContain('**Total Users:** 3')
-            expect(textContent).toContain('## Alice Johnson')
-            expect(textContent).toContain('## Bob Smith')
-            expect(textContent).toContain('## Charlie Person')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'get_users',
@@ -160,16 +152,11 @@ describe(`${GET_USERS} tool`, () => {
             expect(mockCommsApi.workspaceUsers.getUsersByIds).toHaveBeenCalledTimes(1)
             expect(mockCommsApi.workspaceUsers.getWorkspaceUsers).not.toHaveBeenCalled()
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Users:** 2')
-            expect(textContent).toContain('## Alice Johnson')
-            expect(textContent).toContain('## Bob Smith')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalUsers).toBe(2)
-            expect(structuredContent.users.map((user) => user.id)).toEqual([
-                TEST_IDS.USER_2,
-                TEST_IDS.USER_1,
+            expect(structuredContent.users.map((user) => [user.id, user.name])).toEqual([
+                [TEST_IDS.USER_2, 'Bob Smith'],
+                [TEST_IDS.USER_1, 'Alice Johnson'],
             ])
         })
 
@@ -200,13 +187,8 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('## Alex')
-            expect(textContent).toContain('**Profile:** Restricted')
-            expect(textContent).not.toContain('**User Type:**')
-            expect(textContent).not.toContain('**Timezone:**')
-
             const user = extractStructuredContent(result).users[0]
+            expect(user?.name).toBe('Alex')
             expect(user?.restricted).toBe(true)
             expect(user?.userType).toBeUndefined()
             expect(user?.timezone).toBeUndefined()
@@ -252,16 +234,13 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Users:** 3 (2 matching search)')
-            expect(textContent).toContain('## Alice Johnson')
-            expect(textContent).toContain('## Alice Cooper')
-            expect(textContent).not.toContain('## Bob Smith')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalUsers).toBe(3)
             expect(structuredContent.filteredUsers).toBe(2)
-            expect(structuredContent.users).toHaveLength(2)
+            expect(structuredContent.users.map((user) => user.name)).toEqual([
+                'Alice Johnson',
+                'Alice Cooper',
+            ])
         })
 
         it('should filter users by email (case-insensitive)', async () => {
@@ -281,10 +260,10 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Users:** 2 (1 matching search)')
-            expect(textContent).toContain('## Alice')
-            expect(textContent).not.toContain('## Bob')
+            const structuredContent = extractStructuredContent(result)
+            expect(structuredContent.totalUsers).toBe(2)
+            expect(structuredContent.filteredUsers).toBe(1)
+            expect(structuredContent.users.map((user) => user.name)).toEqual(['Alice'])
         })
 
         it('should handle no search matches', async () => {
@@ -297,10 +276,6 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Users:** 1 (0 matching search)')
-            expect(textContent).toContain('No users found.')
-
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.totalUsers).toBe(1)
             expect(structuredContent.filteredUsers).toBe(0)
@@ -309,7 +284,7 @@ describe(`${GET_USERS} tool`, () => {
     })
 
     describe('user details', () => {
-        it('should display user type and status correctly', async () => {
+        it('should report user type and removed status', async () => {
             const mockUsers = [
                 createMockWorkspaceUser({ userType: 'ADMIN', removed: false }),
                 createMockWorkspaceUser({
@@ -327,11 +302,16 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**User Type:** ADMIN')
-            expect(textContent).toContain('**Status:** Active')
-            expect(textContent).toContain('**User Type:** GUEST')
-            expect(textContent).toContain('**Status:** Removed')
+            expect(
+                extractStructuredContent(result).users.map(({ id, userType, removed }) => ({
+                    id,
+                    userType,
+                    removed,
+                })),
+            ).toEqual([
+                { id: TEST_IDS.USER_1, userType: 'ADMIN', removed: false },
+                { id: TEST_IDS.USER_2, userType: 'GUEST', removed: true },
+            ])
         })
 
         it('should handle users without email', async () => {
@@ -343,9 +323,6 @@ describe(`${GET_USERS} tool`, () => {
                 { workspaceId: TEST_IDS.WORKSPACE_1 },
                 mockCommsApi,
             )
-
-            const textContent = extractTextContent(result)
-            expect(textContent).not.toContain('**Email:**')
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.users[0]).not.toHaveProperty('email')
@@ -372,11 +349,8 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            const textContent = extractTextContent(result)
-            expect(textContent).toContain('**Total Users:** 0')
-            expect(textContent).toContain('No users found.')
-
             const structuredContent = extractStructuredContent(result)
+            expect(structuredContent.totalUsers).toBe(0)
             expect(structuredContent.users).toHaveLength(0)
         })
     })

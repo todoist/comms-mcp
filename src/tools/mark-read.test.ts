@@ -1,11 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import {
-    createMockConversation,
-    createMockThread,
-    extractTextContent,
-    TEST_IDS,
-} from '../utils/test-helpers.js'
+import { createMockConversation, createMockThread, TEST_IDS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { markRead } from './mark-read.js'
 
@@ -126,7 +121,6 @@ describe(`${MARK_READ} tool`, () => {
             // Conversations were not requested, so their unread list is not fetched.
             expect(mockCommsApi.conversations.getUnread).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
             expect(result.structuredContent).toEqual({
                 type: 'mark_read_result',
                 workspaceId: WORKSPACE_ID,
@@ -153,7 +147,6 @@ describe(`${MARK_READ} tool`, () => {
             })
             expect(mockCommsApi.threads.getUnread).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     threads: { marked: [], alreadyRead: [] },
@@ -183,7 +176,6 @@ describe(`${MARK_READ} tool`, () => {
             })
             expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     threads: { marked: [TEST_IDS.THREAD_2], alreadyRead: [TEST_IDS.THREAD_1] },
@@ -234,7 +226,6 @@ describe(`${MARK_READ} tool`, () => {
                 objIndex: 3,
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     threads: { marked: [TEST_IDS.THREAD_2], alreadyRead: [] },
@@ -342,7 +333,6 @@ describe(`${MARK_READ} tool`, () => {
                 objIndex: 7,
             })
 
-            expect(extractTextContent(result)).toMatchSnapshot()
             expect(result.structuredContent).toEqual({
                 type: 'mark_read_result',
                 workspaceId: WORKSPACE_ID,
@@ -355,7 +345,7 @@ describe(`${MARK_READ} tool`, () => {
             })
         })
 
-        it('caps the IDs echoed in the text output while keeping them all in structuredContent', async () => {
+        it('lists every marked thread, however many there are', async () => {
             const threadIds = Array.from({ length: 8 }, (_, i) => `thread-id-${i + 1}`)
             setUnread({ threads: threadIds })
 
@@ -364,9 +354,6 @@ describe(`${MARK_READ} tool`, () => {
                 mockCommsApi,
             )
 
-            const text = extractTextContent(result)
-            expect(text).toContain(`**Marked:** ${threadIds.slice(0, 5).join(', ')} … and 3 more`)
-            expect(text).not.toContain('thread-id-8')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     threads: { marked: threadIds, alreadyRead: [] },
@@ -402,7 +389,6 @@ describe(`${MARK_READ} tool`, () => {
             expect(mockCommsApi.threads.markAllRead).not.toHaveBeenCalled()
             expect(mockCommsApi.conversations.markRead).not.toHaveBeenCalled()
 
-            expect(extractTextContent(result)).toMatchSnapshot()
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({ mode: 'all', markedCount: 0, failureCount: 0 }),
             )

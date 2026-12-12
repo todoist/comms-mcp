@@ -32,19 +32,11 @@ type GetWorkspacesStructured = Record<string, unknown> & {
     workspaces: WorkspaceData[]
 }
 
-async function generateWorkspacesList(
-    client: CommsApi,
-): Promise<{ textContent: string; structuredContent: GetWorkspacesStructured }> {
+async function generateWorkspacesList(client: CommsApi): Promise<GetWorkspacesStructured> {
     const workspaces = await client.workspaces.getWorkspaces()
 
     if (workspaces.length === 0) {
-        return {
-            textContent: '# Workspaces\n\nNo workspaces found.',
-            structuredContent: {
-                type: 'get_workspaces',
-                workspaces: [],
-            },
-        }
+        return { type: 'get_workspaces', workspaces: [] }
     }
 
     // Collect default conversation IDs (paired with the workspace they belong to)
@@ -103,38 +95,6 @@ async function generateWorkspacesList(
         }
     }
 
-    const lines: string[] = ['# Workspaces', '']
-    lines.push(`Found ${workspaces.length} workspace${workspaces.length === 1 ? '' : 's'}:`, '')
-
-    for (const workspace of workspaces) {
-        const creatorName = creatorLookup[workspace.creator]
-        const defaultConversationTitle = workspace.defaultConversation
-            ? conversationLookup[workspace.defaultConversation]
-            : undefined
-
-        lines.push(`## [${workspace.name}](${getWorkspaceUrl(workspace.id)})`)
-        lines.push(`**ID:** ${workspace.id}`)
-        lines.push(
-            `**Creator:** ${creatorName ? `${creatorName} (${workspace.creator})` : workspace.creator}`,
-        )
-        lines.push(`**Created:** ${workspace.created.toISOString()}`)
-
-        if (workspace.defaultConversation) {
-            const conversationUrl = getConversationUrl(workspace.id, workspace.defaultConversation)
-            lines.push(
-                `**Default Conversation:** ${defaultConversationTitle ? `[${defaultConversationTitle}](${conversationUrl}) (${workspace.defaultConversation})` : `[${workspace.defaultConversation}](${conversationUrl})`}`,
-            )
-        }
-
-        if (workspace.plan) {
-            lines.push(`**Plan:** ${workspace.plan}`)
-        }
-
-        lines.push('')
-    }
-
-    const textContent = lines.join('\n')
-
     const structuredContent: GetWorkspacesStructured = {
         type: 'get_workspaces',
         workspaces: workspaces.map((workspace) => ({
@@ -165,7 +125,7 @@ async function generateWorkspacesList(
         })),
     }
 
-    return { textContent, structuredContent }
+    return structuredContent
 }
 
 const getWorkspaces = {
@@ -176,12 +136,7 @@ const getWorkspaces = {
     outputSchema: GetWorkspacesOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(_args, client) {
-        const result = await generateWorkspacesList(client)
-
-        return {
-            textContent: result.textContent,
-            structuredContent: result.structuredContent,
-        }
+        return { structuredContent: await generateWorkspacesList(client) }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof GetWorkspacesOutputSchema.shape>
 

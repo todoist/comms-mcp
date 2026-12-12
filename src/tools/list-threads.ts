@@ -179,18 +179,11 @@ async function listThreadsPage(
     }
 }
 
-// The requested channel is named even when it has no threads to list.
 async function resolveChannelNames(
     client: CommsApi,
     threads: Thread[],
-    channelId: string | undefined,
 ): Promise<Map<string, string>> {
-    const channelIds = [
-        ...new Set([
-            ...(channelId ? [channelId] : []),
-            ...threads.map((thread) => thread.channelId),
-        ]),
-    ]
+    const channelIds = [...new Set(threads.map((thread) => thread.channelId))]
     const channels = await degradeAllWithLog(
         ToolNames.LIST_THREADS,
         'failed to resolve channel',
@@ -250,7 +243,7 @@ const listThreads = {
         })
 
         const [channelNames, creatorNames] = await Promise.all([
-            resolveChannelNames(client, page.threads, channelId),
+            resolveChannelNames(client, page.threads),
             resolveCreatorNames(client, workspaceId, page.threads),
         ])
 
@@ -279,42 +272,6 @@ const listThreads = {
             }
         })
 
-        const scope = channelId
-            ? `channel ${channelNames.get(channelId) ?? channelId}`
-            : `workspace ${workspaceId}`
-        const lines: string[] = ['# Threads', '']
-        if (threads.length === 0) {
-            lines.push(`No threads found in ${scope}.`)
-        } else {
-            lines.push(
-                `Found ${threads.length} thread${threads.length === 1 ? '' : 's'} in ${scope}, most recently active first:`,
-                '',
-            )
-            for (const thread of threads) {
-                lines.push(`## [${thread.title}](${thread.threadUrl})`)
-                lines.push(`**ID:** ${thread.id}`)
-                lines.push(`**Channel:** ${thread.channelName ?? thread.channelId}`)
-                lines.push(`**Creator:** ${thread.creatorName ?? thread.creator}`)
-                lines.push(`**Posted:** ${thread.posted}`)
-                lines.push(`**Last Active:** ${thread.lastUpdated}`)
-                lines.push(`**Comments:** ${thread.commentCount}`)
-                if (thread.closed) {
-                    lines.push('**Closed:** Yes')
-                }
-                if (thread.snippet) {
-                    lines.push(`**Latest:** ${thread.snippet}`)
-                }
-                lines.push('')
-            }
-        }
-        if (page.hasMore) {
-            lines.push(
-                '## Next Steps',
-                '',
-                'More results available. Use the cursor to fetch the next page.',
-            )
-        }
-
         const structuredContent: ListThreadsStructured = {
             type: 'list_threads',
             workspaceId,
@@ -325,7 +282,7 @@ const listThreads = {
             ...(page.cursor ? { cursor: page.cursor } : {}),
         }
 
-        return { textContent: lines.join('\n'), structuredContent }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof ListThreadsOutputSchema.shape>
 

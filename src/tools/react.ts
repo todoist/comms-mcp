@@ -94,14 +94,6 @@ const react = {
             await client.reactions.remove({ ...apiParams, reaction: emoji })
         }
 
-        const lines: string[] = [
-            `# Reaction ${operation === 'add' ? 'Added' : 'Removed'}`,
-            '',
-            `**Target:** ${targetType} ${targetId}`,
-            `**Emoji:** ${emoji}`,
-            `**Operation:** ${operation}`,
-        ]
-
         const structuredContent: ReactStructured = {
             type: 'reaction_result',
             success: true,
@@ -112,10 +104,7 @@ const react = {
             targetUrl,
         }
 
-        return {
-            textContent: lines.join('\n'),
-            structuredContent,
-        }
+        return { structuredContent }
     },
 } satisfies CommsTool<typeof ArgsSchema, typeof ReactOutputSchema.shape>
 
