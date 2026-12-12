@@ -25,7 +25,7 @@ If the user is in several workspaces (**get-workspaces**) and has not said which
 
 - People: **get-users** with searchText.
 - Groups: **get-groups** with searchText. Pass includeMembers only when you need to know who is in one.
-- Channels: **list-channels**.
+- Channels: **list-channels** with searchText.
 - Threads to link to: **search-content**.
 
 When a name matches more than one person or nobody, ask. Never guess an ID: the client shows whoever the ID belongs to, so a wrong ID mentions the wrong person.

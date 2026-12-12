@@ -109,6 +109,7 @@ describe(`${GET_USERS} tool`, () => {
                         timezone: 'America/New_York',
                     },
                 ],
+                total: 3,
             })
         })
 
@@ -211,6 +212,112 @@ describe(`${GET_USERS} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.users).toHaveLength(1)
             expect(structuredContent.users[0]?.id).toBe(TEST_IDS.USER_1)
+        })
+    })
+
+    describe('paging', () => {
+        function users(count: number) {
+            return Array.from({ length: count }, (_, i) =>
+                createMockWorkspaceUser({ id: 1000 + i, fullName: `User ${i}` }),
+            )
+        }
+
+        it('should return 30 users by default, with a cursor for the rest', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(35) as never)
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.users).toHaveLength(30)
+            expect(result.structuredContent.hasMore).toBe(true)
+            expect(result.structuredContent.cursor).toEqual(expect.any(String))
+            expect(result.structuredContent.total).toBe(35)
+        })
+
+        it('should walk every user once with limit and cursor', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(5) as never)
+
+            const seen: number[] = []
+            const pageSizes: number[] = []
+            let cursor: string | undefined
+            do {
+                const result = await getUsers.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor },
+                    mockCommsApi,
+                )
+                seen.push(...result.structuredContent.users.map((u) => u.id))
+                pageSizes.push(result.structuredContent.users.length)
+                cursor = result.structuredContent.cursor
+            } while (cursor)
+
+            expect(pageSizes).toEqual([2, 2, 1])
+            expect(seen).toEqual([1000, 1001, 1002, 1003, 1004])
+        })
+
+        it('should reject a cursor when searchText changed', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(users(5) as never)
+            const first = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, searchText: 'user' },
+                mockCommsApi,
+            )
+
+            await expect(
+                getUsers.execute(
+                    {
+                        workspaceId: TEST_IDS.WORKSPACE_1,
+                        limit: 2,
+                        cursor: first.structuredContent.cursor,
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('`cursor` came from a call with other arguments.')
+        })
+
+        it('should return every requested user when userIds are given', async () => {
+            const requested = users(35)
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds(requested))
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, userIds: requested.map((u) => u.id) },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.users).toHaveLength(35)
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
+        })
+
+        it.each([{ limit: 10 }, { cursor: 'abc' }])(
+            'should reject %o with userIds, which returns every user in one call',
+            async (paging) => {
+                await expect(
+                    getUsers.execute(
+                        {
+                            workspaceId: TEST_IDS.WORKSPACE_1,
+                            userIds: [TEST_IDS.USER_1],
+                            ...paging,
+                        },
+                        mockCommsApi,
+                    ),
+                ).rejects.toThrow(
+                    '`limit` and `cursor` do not apply with `userIds`: it returns every user asked for in one call.',
+                )
+                expect(mockCommsApi.workspaceUsers.getUsersByIds).not.toHaveBeenCalled()
+            },
+        )
+
+        it('should search every user before paging', async () => {
+            const all = [...users(40), createMockWorkspaceUser({ id: 2000, fullName: 'Zed Late' })]
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(all as never)
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'zed' },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.users.map((u) => u.id)).toEqual([2000])
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
         })
     })
 
@@ -357,7 +464,7 @@ describe(`${GET_USERS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent).toEqual({ type: 'get_users', users: [] })
+            expect(structuredContent).toEqual({ type: 'get_users', users: [], total: 0 })
         })
     })
 })

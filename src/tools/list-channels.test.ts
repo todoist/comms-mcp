@@ -7,6 +7,7 @@ import {
     TEST_IDS,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
+import { getUsers } from './get-users.js'
 import { listChannels } from './list-channels.js'
 
 const mockCommsApi = vi.mocked(
@@ -16,6 +17,7 @@ const mockCommsApi = vi.mocked(
         },
         workspaceUsers: {
             getUsersByIds: vi.fn(),
+            getWorkspaceUsers: vi.fn(),
         },
     } as unknown as CommsApi,
     true,
@@ -51,6 +53,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
 
             expect(mockCommsApi.channels.getChannels).toHaveBeenCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
+                archived: false,
             })
 
             const structuredContent = extractStructuredContent(result)
@@ -72,6 +75,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
                         channelUrl: 'https://comms.todoist.com/1/ch/channel-id-other/',
                     },
                 ],
+                total: 2,
             })
         })
 
@@ -87,6 +91,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
             expect(structuredContent).toEqual({
                 type: 'list_channels',
                 channels: [],
+                total: 0,
             })
         })
 
@@ -102,6 +107,159 @@ describe(`${LIST_CHANNELS} tool`, () => {
             expect(structuredContent.channels.map((channel) => channel.id)).toEqual([
                 TEST_IDS.CHANNEL_1,
             ])
+        })
+    })
+
+    describe('paging', () => {
+        function channels(count: number) {
+            return Array.from({ length: count }, (_, i) =>
+                createMockChannel({ id: `channel-${i}`, name: `Channel ${i}` }),
+            )
+        }
+
+        it('should return 30 channels by default, with a cursor for the rest', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(35))
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.channels).toHaveLength(30)
+            expect(result.structuredContent.hasMore).toBe(true)
+            expect(result.structuredContent.cursor).toEqual(expect.any(String))
+            expect(result.structuredContent.total).toBe(35)
+        })
+
+        it('should walk every channel once with limit and cursor', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
+
+            const seen: string[] = []
+            const pageSizes: number[] = []
+            let cursor: string | undefined
+            do {
+                const result = await listChannels.execute(
+                    { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor },
+                    mockCommsApi,
+                )
+                seen.push(...result.structuredContent.channels.map((c) => c.id))
+                pageSizes.push(result.structuredContent.channels.length)
+                cursor = result.structuredContent.cursor
+            } while (cursor)
+
+            expect(pageSizes).toEqual([2, 2, 1])
+            expect(seen).toEqual(channels(5).map((c) => c.id))
+        })
+
+        it('should reject a cursor from get-users', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue(
+                Array.from({ length: 3 }, (_, i) => ({
+                    id: 1000 + i,
+                    fullName: `User ${i}`,
+                    shortName: `User ${i}`,
+                    email: `user${i}@example.com`,
+                    userType: 'USER',
+                    timezone: 'UTC',
+                    removed: false,
+                })) as never,
+            )
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
+            const users = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 1 },
+                mockCommsApi,
+            )
+
+            await expect(
+                listChannels.execute(
+                    {
+                        workspaceId: TEST_IDS.WORKSPACE_1,
+                        limit: 2,
+                        cursor: users.structuredContent.cursor,
+                    },
+                    mockCommsApi,
+                ),
+            ).rejects.toThrow('`cursor` is not a list-channels cursor.')
+        })
+
+        it('should reject a cursor when searchText or includeArchived changed', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(5))
+            const first = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, searchText: 'channel' },
+                mockCommsApi,
+            )
+            const { cursor } = first.structuredContent
+
+            for (const changed of [
+                {},
+                { searchText: 'other' },
+                { searchText: 'channel', includeArchived: true },
+            ]) {
+                await expect(
+                    listChannels.execute(
+                        { workspaceId: TEST_IDS.WORKSPACE_1, limit: 2, cursor, ...changed },
+                        mockCommsApi,
+                    ),
+                ).rejects.toThrow(
+                    '`cursor` came from a call with other arguments. Pass the same arguments with it, or leave cursor out to start again.',
+                )
+            }
+        })
+
+        it('should leave out hasMore and cursor on the last page, and still send the total', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent).not.toHaveProperty('hasMore')
+            expect(result.structuredContent).not.toHaveProperty('cursor')
+            expect(result.structuredContent.total).toBe(3)
+        })
+
+        it('should suggest includeArchived when no active channel matches searchText', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'old project' },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.channels).toEqual([])
+            expect(result.structuredContent.notes).toEqual([
+                'No active channel matches searchText. Set includeArchived to true to search archived channels too.',
+            ])
+        })
+
+        it('should leave out notes when archived channels were searched too', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
+
+            const result = await listChannels.execute(
+                {
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    searchText: 'old project',
+                    includeArchived: true,
+                },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent).not.toHaveProperty('notes')
+        })
+
+        it('should find channels by name or description before paging', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue([
+                ...channels(40),
+                createMockChannel({ id: 'design', name: 'Design Team' }),
+                createMockChannel({ id: 'ux', name: 'UX', description: 'Design reviews' }),
+            ])
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'design' },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.channels.map((c) => c.id)).toEqual(['design', 'ux'])
         })
     })
 
@@ -205,7 +363,9 @@ describe(`${LIST_CHANNELS} tool`, () => {
     })
 
     describe('includeArchived', () => {
-        it('should only fetch active channels by default', async () => {
+        // Without the archived flag the API returns active and archived channels together;
+        // archived: false returns the active ones only.
+        it('should ask the API for active channels only by default', async () => {
             mockCommsApi.channels.getChannels.mockResolvedValue([createMockChannel()])
 
             await listChannels.execute({ workspaceId: TEST_IDS.WORKSPACE_1 }, mockCommsApi)
@@ -213,10 +373,11 @@ describe(`${LIST_CHANNELS} tool`, () => {
             expect(mockCommsApi.channels.getChannels).toHaveBeenCalledTimes(1)
             expect(mockCommsApi.channels.getChannels).toHaveBeenCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
+                archived: false,
             })
         })
 
-        it('should fetch active and archived channels in parallel when includeArchived is true', async () => {
+        it('should fetch active and archived channels in one call when includeArchived is true', async () => {
             const activeChannel = createMockChannel({ name: 'Active' })
             const archivedChannel = createMockChannel({
                 id: 'channel-id-2',
@@ -224,26 +385,16 @@ describe(`${LIST_CHANNELS} tool`, () => {
                 archived: true,
                 creator: TEST_IDS.USER_1,
             })
-
-            mockCommsApi.channels.getChannels.mockImplementation(async (args) => {
-                if ('archived' in args && args.archived === true) {
-                    return [archivedChannel]
-                }
-                return [activeChannel]
-            })
+            mockCommsApi.channels.getChannels.mockResolvedValue([activeChannel, archivedChannel])
 
             const result = await listChannels.execute(
                 { workspaceId: TEST_IDS.WORKSPACE_1, includeArchived: true },
                 mockCommsApi,
             )
 
-            expect(mockCommsApi.channels.getChannels).toHaveBeenCalledTimes(2)
+            expect(mockCommsApi.channels.getChannels).toHaveBeenCalledTimes(1)
             expect(mockCommsApi.channels.getChannels).toHaveBeenCalledWith({
                 workspaceId: TEST_IDS.WORKSPACE_1,
-            })
-            expect(mockCommsApi.channels.getChannels).toHaveBeenCalledWith({
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                archived: true,
             })
 
             const structuredContent = extractStructuredContent(result)
