@@ -1,6 +1,11 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
-import { extractTextContent, TEST_IDS, usersByIds } from '../utils/test-helpers.js'
+import {
+    createMockConversation,
+    extractTextContent,
+    TEST_IDS,
+    usersByIds,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { fetchInbox } from './fetch-inbox.js'
 
@@ -672,6 +677,110 @@ describe(`${FETCH_INBOX} tool`, () => {
                     ]),
                 )
             })
+        })
+    })
+
+    describe('unread items', () => {
+        it('should list each unread thread once, without its body', async () => {
+            mockCommsApi.inbox.getInbox.mockResolvedValue([
+                makeInboxThread({
+                    id: TEST_IDS.THREAD_1,
+                    content: 'The full opening post of the thread',
+                    snippet: 'The latest comment snippet',
+                }),
+            ])
+            mockCommsApi.inbox.getCount.mockResolvedValue(1)
+            mockCommsApi.threads.getUnread.mockResolvedValue({
+                data: [
+                    {
+                        threadId: TEST_IDS.THREAD_1,
+                        channelId: TEST_IDS.CHANNEL_1,
+                        objIndex: 1,
+                        directMention: false,
+                    },
+                ],
+                version: 1,
+            })
+            mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+
+            const result = await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 50, onlyUnread: false },
+                mockCommsApi,
+            )
+
+            const structured = result.structuredContent
+            expect(structured).not.toHaveProperty('unreadThreads')
+            expect(structured).not.toHaveProperty('unreadConversations')
+            expect(structured.threads).toEqual([
+                expect.objectContaining({ id: TEST_IDS.THREAD_1, isUnread: true }),
+            ])
+            const json = JSON.stringify(structured)
+            expect(json).not.toContain('The full opening post of the thread')
+            expect(json).not.toContain('The latest comment snippet')
+        })
+
+        it('should flag unread threads and conversations that mention the user directly', async () => {
+            mockCommsApi.inbox.getInbox.mockResolvedValue([
+                makeInboxThread({ id: TEST_IDS.THREAD_1 }),
+                makeInboxThread({ id: TEST_IDS.THREAD_2 }),
+            ])
+            mockCommsApi.inbox.getCount.mockResolvedValue(2)
+            mockCommsApi.threads.getUnread.mockResolvedValue({
+                data: [
+                    {
+                        threadId: TEST_IDS.THREAD_1,
+                        channelId: TEST_IDS.CHANNEL_1,
+                        objIndex: 1,
+                        directMention: true,
+                    },
+                    {
+                        threadId: TEST_IDS.THREAD_2,
+                        channelId: TEST_IDS.CHANNEL_1,
+                        objIndex: 1,
+                        directMention: false,
+                    },
+                ],
+                version: 1,
+            })
+            mockCommsApi.conversations.getUnread.mockResolvedValue({
+                data: [
+                    { conversationId: TEST_IDS.CONVERSATION_1, objIndex: 1, directMention: true },
+                    { conversationId: TEST_IDS.CONVERSATION_2, objIndex: 1, directMention: false },
+                ],
+                version: 1,
+            })
+            mockCommsApi.conversations.getConversation.mockImplementation((id: string) =>
+                Promise.resolve(createMockConversation({ id })),
+            )
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds(
+                    [TEST_IDS.USER_1, TEST_IDS.USER_2].map((id) => ({
+                        id,
+                        fullName: `User ${id}`,
+                        shortName: `User ${id}`,
+                        timezone: 'UTC',
+                        removed: false,
+                        userType: 'USER' as const,
+                    })),
+                ),
+            )
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+
+            const result = await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, limit: 50, onlyUnread: false },
+                mockCommsApi,
+            )
+
+            const { threads, conversations } = result.structuredContent
+            expect(threads[0]).toEqual(
+                expect.objectContaining({ id: TEST_IDS.THREAD_1, directMention: true }),
+            )
+            expect(threads[1]).not.toHaveProperty('directMention')
+            expect(conversations[0]).toEqual(
+                expect.objectContaining({ id: TEST_IDS.CONVERSATION_1, directMention: true }),
+            )
+            expect(conversations[1]).not.toHaveProperty('directMention')
         })
     })
 
