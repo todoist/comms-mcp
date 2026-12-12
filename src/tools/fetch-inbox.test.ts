@@ -165,6 +165,22 @@ describe(`${FETCH_INBOX} tool`, () => {
             )
         })
 
+        it('should default the limit when execute is called without the schema', async () => {
+            mockCommsApi.inbox.getInbox.mockResolvedValue([])
+            mockCommsApi.threads.getUnread.mockResolvedValue({ data: [], version: 1 })
+            mockCommsApi.conversations.getUnread.mockResolvedValue({ data: [], version: 1 })
+
+            // npm run tool and library callers pass arguments without the schema's default.
+            await fetchInbox.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 } as Parameters<typeof fetchInbox.execute>[0],
+                mockCommsApi,
+            )
+
+            expect(mockCommsApi.inbox.getInbox).toHaveBeenCalledWith(
+                expect.objectContaining({ limit: 31 }),
+            )
+        })
+
         it('should ask the API for unread threads only when requested', async () => {
             mockCommsApi.inbox.getInbox.mockResolvedValue([
                 makeInboxThread({ id: TEST_IDS.THREAD_1, title: 'Unread Thread' }),

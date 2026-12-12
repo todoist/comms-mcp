@@ -8,6 +8,9 @@ import { decodeOpaqueCursor, encodeOpaqueCursor } from '../utils/opaque-cursor.j
 import { FetchInboxOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
+// Applied here too: a caller of execute that skips the schema gets no default.
+const DEFAULT_LIMIT = 30
+
 const ArgsSchema = {
     workspaceId: z.number().describe('The workspace ID to fetch inbox for.'),
     sinceDate: z
@@ -24,7 +27,7 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(30)
+        .default(DEFAULT_LIMIT)
         .describe('Maximum number of threads to return.'),
     onlyUnread: z.boolean().optional().default(false).describe('Only return unread items.'),
     cursor: z
@@ -179,7 +182,8 @@ const fetchInbox = {
     outputSchema: FetchInboxOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
-        const { workspaceId, sinceDate, untilDate, limit, onlyUnread } = args
+        const { workspaceId, sinceDate, untilDate, onlyUnread } = args
+        const limit = args.limit ?? DEFAULT_LIMIT
         const archiveFilter = args.archiveFilter ?? 'active'
         const filters = { workspaceId, sinceDate, untilDate, onlyUnread, archiveFilter }
         const cursor = args.cursor
