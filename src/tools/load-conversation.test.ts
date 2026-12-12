@@ -239,11 +239,11 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 )
             }
 
-            async function load(apiComments: ReturnType<typeof comments>) {
+            async function load(apiMessages: ReturnType<typeof messages>) {
                 mockCommsApi.conversations.getConversation.mockResolvedValue(
                     createMockConversation(),
                 )
-                mockCommsApi.conversationMessages.getMessages.mockResolvedValue(apiComments)
+                mockCommsApi.conversationMessages.getMessages.mockResolvedValue(apiMessages)
                 mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
                 return loadConversation.execute(
                     {

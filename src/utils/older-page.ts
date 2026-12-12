@@ -85,19 +85,36 @@ async function fetchOlderPage<T extends Posted>({
     const boundary = cursor === undefined ? undefined : decodeOlderCursor(cursor, toolName)
     const seen = new Set(boundary?.seenIds)
     // One past the page says whether more match.
-    const requested = limit + 1 + (boundary ? seen.size + NEWER_SLACK : 0)
-    if (requested > MAX_PAGE_SIZE) {
-        throw new Error(
-            'Too many items share one second to page past. Narrow the range with olderThanDate instead.',
-        )
+    let requested = limit + 1 + (boundary ? seen.size + NEWER_SLACK : 0)
+    for (;;) {
+        if (requested > MAX_PAGE_SIZE) {
+            throw new Error(
+                'Too many items share one second to page past. Narrow the range with olderThanDate instead.',
+            )
+        }
+        const rows = await fetch({
+            olderThan: boundary ? new Date((boundary.second + 1) * 1000) : olderThan,
+            limit: requested,
+        })
+        const fresh = boundary
+            ? rows.filter((row) => toSecond(row.posted) <= boundary.second && !seen.has(row.id))
+            : rows
+        const dropped = rows.length - fresh.length
+        // A full response whose dropped rows left no room for the one past the page
+        // may hide older items: ask again with room for every row it dropped.
+        const roomForAll = limit + 1 + dropped
+        if (fresh.length > limit || rows.length < requested || roomForAll <= requested) {
+            return pageOf(fresh, limit, boundary)
+        }
+        requested = roomForAll
     }
-    const rows = await fetch({
-        olderThan: boundary ? new Date((boundary.second + 1) * 1000) : olderThan,
-        limit: requested,
-    })
-    const fresh = boundary
-        ? rows.filter((row) => toSecond(row.posted) <= boundary.second && !seen.has(row.id))
-        : rows
+}
+
+function pageOf<T extends Posted>(
+    fresh: T[],
+    limit: number,
+    boundary: OlderBoundary | undefined,
+): { items: T[]; hasMore: boolean; cursor?: string } {
     const hasMore = fresh.length > limit
     const items = hasMore ? fresh.slice(fresh.length - limit) : fresh
     return {

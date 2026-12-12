@@ -70,6 +70,20 @@ describe('fetchOlderPage', () => {
         )
     }
 
+    it('keeps paging when more items than the slack share the second after the boundary', async () => {
+        // 20 old items, one at second 29, then 8 at second 30: the first page ends at second 29,
+        // and an inclusive bound returns all 8 newer items again on the next request.
+        const crowded = itemsAt([
+            ...Array.from({ length: 20 }, (_, i) => i + 1),
+            29,
+            ...Array.from({ length: 8 }, () => 30),
+        ])
+
+        const { pages } = await pageAll(crowded, { inclusive: true, limit: 9 })
+
+        expect(pages.flat().sort()).toEqual(crowded.map((item) => item.id).sort())
+    })
+
     it('returns pages newest first, each oldest first', async () => {
         const { pages } = await pageAll(itemsAt([1, 2, 3, 4, 5]), { inclusive: true, limit: 2 })
 
