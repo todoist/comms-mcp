@@ -1,5 +1,6 @@
 import type { CommsApi } from '@todoist/comms-sdk'
 import { vi } from 'vitest'
+import { z } from 'zod'
 import { LoadThreadOutputSchema } from '../utils/output-schemas.js'
 import {
     createMockComment,
@@ -120,6 +121,10 @@ describe(`${LOAD_THREAD} tool`, () => {
                 }),
                 expect.not.objectContaining({ pinnedDate: expect.anything() }),
             ])
+            // The pinner is named, though they neither posted nor follow the thread.
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+            ])
         })
 
         it('should mark a deleted comment, and leave out its placeholder content', async () => {
@@ -152,7 +157,7 @@ describe(`${LOAD_THREAD} tool`, () => {
 
         it('should load thread with comments and participants', async () => {
             const mockThread = createMockThread({
-                participants: [TEST_IDS.USER_1, TEST_IDS.USER_2],
+                participants: [TEST_IDS.USER_1, TEST_IDS.USER_2, TEST_IDS.USER_3],
             })
             const mockComments = [
                 createMockComment({ id: TEST_IDS.COMMENT_1, creator: TEST_IDS.USER_1 }),
@@ -166,6 +171,7 @@ describe(`${LOAD_THREAD} tool`, () => {
                 usersByIds([
                     makeUser(TEST_IDS.USER_1, 'Test User 1'),
                     makeUser(TEST_IDS.USER_2, 'Test User 2'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
                 ]),
             )
 
@@ -179,7 +185,7 @@ describe(`${LOAD_THREAD} tool`, () => {
                 threadId: TEST_IDS.THREAD_1,
                 newerThan: undefined,
                 olderThan: undefined,
-                limit: 50,
+                limit: 51,
             })
 
             const { structuredContent } = result
@@ -194,23 +200,177 @@ describe(`${LOAD_THREAD} tool`, () => {
             expect(structuredContent?.thread.channelId).toBe(mockThread.channelId)
             expect(structuredContent?.thread.channelName).toBe('Test Channel')
             expect(structuredContent?.thread.workspaceId).toBe(mockThread.workspaceId)
-            expect(structuredContent?.thread.creatorName).toBe('Test User 1')
+            expect(structuredContent?.thread.creator).toBe(TEST_IDS.USER_1)
             expect(structuredContent?.thread.posted).toBe('2024-01-01T00:00:00.000Z')
+            expect(structuredContent?.thread.threadUrl).toBe(mockThread.url)
             expect(structuredContent?.comments).toHaveLength(2)
             const { comments } = structuredContent || {}
             if (comments?.[0]) {
                 expect(comments[0].id).toBe(TEST_IDS.COMMENT_1)
-                expect(comments[0].creatorName).toBe('Test User 1')
+                expect(comments[0].creator).toBe(TEST_IDS.USER_1)
                 expect(comments[0].posted).toBe('2024-01-01T00:00:00.000Z')
             }
             expect(structuredContent?.thread.participants).toEqual([
                 TEST_IDS.USER_1,
                 TEST_IDS.USER_2,
+                TEST_IDS.USER_3,
             ])
-            expect(structuredContent?.thread.participantNames).toEqual([
-                'Test User 1',
-                'Test User 2',
+            // Names live once, in people; nothing repeats them or the thread per comment.
+            // USER_3 is only a participant, so only the participants put them there.
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
             ])
+            expect(structuredContent.thread).not.toHaveProperty('creatorName')
+            expect(structuredContent.thread).not.toHaveProperty('participantNames')
+            for (const comment of structuredContent.comments) {
+                expect(comment).not.toHaveProperty('creatorName')
+                expect(comment).not.toHaveProperty('threadId')
+                expect(comment).not.toHaveProperty('commentUrl')
+            }
+        })
+
+        it('should ask the API for 31 comments when no limit is given, to tell if more match', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const args = z.object(loadThread.parameters).parse({ threadId: TEST_IDS.THREAD_1 })
+            await loadThread.execute(args, mockCommsApi)
+
+            expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith({
+                threadId: TEST_IDS.THREAD_1,
+                newerThan: undefined,
+                olderThan: undefined,
+                limit: 31,
+            })
+        })
+
+        describe('more comments than the limit', () => {
+            function comments(count: number) {
+                return Array.from({ length: count }, (_, i) =>
+                    createMockComment({ id: `comment-${i}`, creator: TEST_IDS.USER_1 }),
+                )
+            }
+
+            async function load(apiComments: ReturnType<typeof comments>) {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.comments.getComments.mockResolvedValue(apiComments)
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+                return loadThread.execute(
+                    { threadId: TEST_IDS.THREAD_1, limit: 3, includeParticipants: false },
+                    mockCommsApi,
+                )
+            }
+
+            it('defaults the limit when execute is called without the schema', async () => {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.comments.getComments.mockResolvedValue([])
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+                // npm run tool and library callers pass arguments without the schema's default.
+                await loadThread.execute(
+                    { threadId: TEST_IDS.THREAD_1, includeParticipants: false } as Parameters<
+                        typeof loadThread.execute
+                    >[0],
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith(
+                    expect.objectContaining({ limit: 31 }),
+                )
+            })
+
+            it('asks the API for one comment more than the limit', async () => {
+                await load([])
+
+                expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith(
+                    expect.objectContaining({ limit: 4 }),
+                )
+            })
+
+            it('drops the oldest extra comment and sets hasMore when more comments match', async () => {
+                // The API returns the newest comments, oldest first.
+                const { structuredContent } = await load(comments(4))
+
+                expect(structuredContent.comments.map((c) => c.id)).toEqual([
+                    'comment-1',
+                    'comment-2',
+                    'comment-3',
+                ])
+                expect(structuredContent.hasMore).toBe(true)
+            })
+
+            it('sends a cursor with hasMore that gets the older comments on the next call', async () => {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+                // Posted one second apart: comment-0 at second 100, comment-4 at 104.
+                const dated = Array.from({ length: 5 }, (_, i) =>
+                    createMockComment({
+                        id: `comment-${i}`,
+                        creator: TEST_IDS.USER_1,
+                        posted: new Date((100 + i) * 1000),
+                    }),
+                )
+                const args = { threadId: TEST_IDS.THREAD_1, limit: 3, includeParticipants: false }
+                mockCommsApi.comments.getComments.mockResolvedValueOnce(dated.slice(1))
+
+                const first = await loadThread.execute(args, mockCommsApi)
+
+                expect(first.structuredContent.hasMore).toBe(true)
+                expect(first.structuredContent.cursor).toEqual(expect.any(String))
+
+                // The API bound is to the second; the next call asks up to the end of
+                // the oldest second returned and drops the comment already seen there.
+                mockCommsApi.comments.getComments.mockResolvedValueOnce(dated.slice(0, 3))
+
+                const second = await loadThread.execute(
+                    { ...args, cursor: first.structuredContent.cursor },
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.comments.getComments).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ olderThan: new Date(103 * 1000) }),
+                )
+                expect(second.structuredContent.comments.map((m) => m.id)).toEqual([
+                    'comment-0',
+                    'comment-1',
+                ])
+                expect(second.structuredContent).not.toHaveProperty('hasMore')
+                expect(second.structuredContent).not.toHaveProperty('cursor')
+            })
+
+            it('leaves out hasMore when every matching comment fits', async () => {
+                const { structuredContent } = await load(comments(3))
+
+                expect(structuredContent.comments).toHaveLength(3)
+                expect(structuredContent).not.toHaveProperty('hasMore')
+            })
+
+            it('leaves out hasMore for pinned comments, which ignore the limit', async () => {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.comments.getPinnedComments.mockResolvedValue(comments(5))
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+                const { structuredContent } = await loadThread.execute(
+                    {
+                        threadId: TEST_IDS.THREAD_1,
+                        limit: 3,
+                        includeParticipants: false,
+                        pinnedOnly: true,
+                    },
+                    mockCommsApi,
+                )
+
+                expect(structuredContent.comments).toHaveLength(5)
+                expect(structuredContent).not.toHaveProperty('hasMore')
+            })
         })
 
         it('should fall back to a placeholder when a user cannot be resolved', async () => {
@@ -236,14 +396,12 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             const { structuredContent } = result
-            expect(structuredContent.thread.creatorName).toBe('Test User 1')
             expect(structuredContent.comments[0]).toEqual(
                 expect.objectContaining({ creator: TEST_IDS.USER_2 }),
             )
-            expect(structuredContent.comments[0]?.creatorName).toBeUndefined()
 
-            // Only names that actually resolved are reported as participants.
-            expect(structuredContent?.thread.participantNames).toEqual(['Test User 1'])
+            // Only names that actually resolved are listed.
+            expect(structuredContent.people).toEqual([{ id: TEST_IDS.USER_1, name: 'Test User 1' }])
         })
 
         it('should load thread without participants when includeParticipants is false', async () => {
@@ -251,10 +409,16 @@ describe(`${LOAD_THREAD} tool`, () => {
                 participants: [TEST_IDS.USER_1, TEST_IDS.USER_2],
             })
             mockCommsApi.threads.getThread.mockResolvedValue(mockThread)
-            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.comments.getComments.mockResolvedValue([
+                createMockComment({ creator: TEST_IDS.USER_3 }),
+            ])
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
-                usersByIds([makeUser(TEST_IDS.USER_1, 'Test User 1')]),
+                usersByIds([
+                    makeUser(TEST_IDS.USER_1, 'Test User 1'),
+                    makeUser(TEST_IDS.USER_2, 'Test User 2'),
+                    makeUser(TEST_IDS.USER_3, 'Test User 3'),
+                ]),
             )
 
             const result = await loadThread.execute(
@@ -267,7 +431,12 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             expect(result.structuredContent.thread.participants).toBeUndefined()
-            expect(result.structuredContent.thread.participantNames).toBeUndefined()
+            // Participants left out of the result are left out of people too,
+            // but the thread's and each comment's author are still named.
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
+            ])
         })
 
         it('should filter comments by date', async () => {
@@ -317,19 +486,57 @@ describe(`${LOAD_THREAD} tool`, () => {
                     id: TEST_IDS.THREAD_1,
                     title: 'Test Thread',
                     content: 'Test thread content',
-                    participantNames: ['Test User 1'],
+                    participants: [TEST_IDS.USER_1],
                 }),
             )
+            expect(result.structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+            ])
         })
     })
 
     describe('thread state', () => {
-        it.each([
-            { closed: true, isClosed: true },
-            { closed: false, isClosed: false },
-            { closed: null, isClosed: false },
-        ])('reports closed: $closed as isClosed: $isClosed', async ({ closed, isClosed }) => {
-            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread({ closed }))
+        it('sends isArchived, inInbox and isClosed when true', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(
+                createMockThread({ isArchived: true, inInbox: true, closed: true }),
+            )
+            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const result = await loadThread.execute(
+                { threadId: TEST_IDS.THREAD_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.thread).toMatchObject({
+                isArchived: true,
+                inInbox: true,
+                isClosed: true,
+            })
+        })
+
+        it('leaves out isArchived, inInbox and isClosed when false', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(
+                createMockThread({ isArchived: false, inInbox: false, closed: false }),
+            )
+            mockCommsApi.comments.getComments.mockResolvedValue([])
+            mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+            const result = await loadThread.execute(
+                { threadId: TEST_IDS.THREAD_1, limit: 50, includeParticipants: true },
+                mockCommsApi,
+            )
+
+            const { thread } = result.structuredContent
+            expect(thread).not.toHaveProperty('isArchived')
+            expect(thread).not.toHaveProperty('inInbox')
+            expect(thread).not.toHaveProperty('isClosed')
+        })
+
+        it('leaves out isClosed when closed is null', async () => {
+            mockCommsApi.threads.getThread.mockResolvedValue(createMockThread({ closed: null }))
             mockCommsApi.comments.getComments.mockResolvedValue([])
             mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
             mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
@@ -341,7 +548,7 @@ describe(`${LOAD_THREAD} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(result.structuredContent?.thread.isClosed).toBe(isClosed)
+            expect(result.structuredContent.thread).not.toHaveProperty('isClosed')
         })
     })
 
@@ -472,23 +679,17 @@ describe(`${LOAD_THREAD} tool`, () => {
             })
             const { structuredContent } = result
             expect(structuredContent.thread.reactions).toEqual([
-                {
-                    emoji: '👍',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_2, name: 'Test User 2' }],
-                    reactedByMe: false,
-                },
+                { emoji: '👍', userIds: [TEST_IDS.USER_2] },
             ])
+            expect(structuredContent.thread.reactions[0]).not.toHaveProperty('reactedByMe')
             expect(structuredContent.comments[0]?.reactions).toEqual([
-                {
-                    emoji: '1️⃣',
-                    count: 2,
-                    users: [
-                        { id: TEST_IDS.USER_1, name: 'Test User 1' },
-                        { id: TEST_IDS.USER_3, name: 'Test User 3' },
-                    ],
-                    reactedByMe: true,
-                },
+                { emoji: '1️⃣', userIds: [TEST_IDS.USER_1, TEST_IDS.USER_3], reactedByMe: true },
+            ])
+            // Reactors who are not participants are named in people as well.
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
+                { id: TEST_IDS.USER_3, name: 'Test User 3' },
             ])
         })
 
@@ -543,14 +744,12 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             const { structuredContent } = result
-            expect(structuredContent.thread.creatorName).toBe('Test User 1')
-            expect(structuredContent.comments[0]?.creatorName).toBe('Test User 2')
-            expect(structuredContent.thread.participantNames).toEqual([
-                'Test User 1',
-                'Test User 2',
+            expect(structuredContent.people).toEqual([
+                { id: TEST_IDS.USER_1, name: 'Test User 1' },
+                { id: TEST_IDS.USER_2, name: 'Test User 2' },
             ])
             expect(structuredContent.thread.reactions).toEqual([
-                { emoji: '👍', count: 1, users: [{ id: TEST_IDS.USER_3 }], reactedByMe: false },
+                { emoji: '👍', userIds: [TEST_IDS.USER_3] },
             ])
             expect(consoleError).toHaveBeenCalledWith(`${LOAD_THREAD}: failed to resolve reactor`, {
                 failed: 1,
@@ -589,18 +788,8 @@ describe(`${LOAD_THREAD} tool`, () => {
             )
 
             expect(result.structuredContent.comments[0]?.reactions).toEqual([
-                {
-                    emoji: '👍',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_1, name: 'Test User 1' }],
-                    reactedByMe: true,
-                },
-                {
-                    emoji: '👀',
-                    count: 1,
-                    users: [{ id: TEST_IDS.USER_2, name: 'Test User 2' }],
-                    reactedByMe: false,
-                },
+                { emoji: '👍', userIds: [TEST_IDS.USER_1], reactedByMe: true },
+                { emoji: '👀', userIds: [TEST_IDS.USER_2] },
             ])
         })
     })

@@ -30,7 +30,7 @@ Direct messages and group chats are not channel threads, so **list-threads** lea
 
 Read each thread with **load-thread**, passing newerThanDate at the start of the period and olderThanDate at the day after it ends, so a long thread returns only the comments in the period. The thread's opening post always comes back too, for context. The reads do not depend on each other, so make them together rather than one at a time.
 
-Pass limit 100. It returns the most recent comments first, so when 100 come back the earliest ones in the period may be missing: say that the summary of that thread covers only its later part.
+Pass limit 100. It returns the newest comments in the period, oldest first. hasMore means earlier ones in the period were left out: pass the cursor it returns to read them, or say that the summary of that thread covers only its later part.
 
 When there are more threads than you can read, start with those that answer the question, judged by title and latest snippet, then those with the most comments, and say which you left unread.
 

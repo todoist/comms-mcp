@@ -85,26 +85,30 @@ describe(`${GET_USERS} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'get_users',
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                totalUsers: 3,
-                filteredUsers: 3,
-                users: expect.arrayContaining([
-                    expect.objectContaining({
+                users: [
+                    {
                         id: TEST_IDS.USER_1,
                         name: 'Alice Johnson',
+                        shortName: 'Alice',
                         email: 'alice@example.com',
-                        userType: 'USER',
-                    }),
-                    expect.objectContaining({
+                        timezone: 'America/New_York',
+                    },
+                    {
                         id: TEST_IDS.USER_2,
                         name: 'Bob Smith',
+                        shortName: 'Bob',
+                        email: 'bob@example.com',
                         userType: 'ADMIN',
-                    }),
-                    expect.objectContaining({
+                        timezone: 'America/New_York',
+                    },
+                    {
                         id: TEST_IDS.USER_3,
                         name: 'Charlie Person',
-                    }),
-                ]),
+                        shortName: 'Charlie',
+                        email: 'charlie@example.com',
+                        timezone: 'America/New_York',
+                    },
+                ],
             })
         })
 
@@ -153,7 +157,6 @@ describe(`${GET_USERS} tool`, () => {
             expect(mockCommsApi.workspaceUsers.getWorkspaceUsers).not.toHaveBeenCalled()
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalUsers).toBe(2)
             expect(structuredContent.users.map((user) => [user.id, user.name])).toEqual([
                 [TEST_IDS.USER_2, 'Bob Smith'],
                 [TEST_IDS.USER_1, 'Alice Johnson'],
@@ -235,8 +238,6 @@ describe(`${GET_USERS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalUsers).toBe(3)
-            expect(structuredContent.filteredUsers).toBe(2)
             expect(structuredContent.users.map((user) => user.name)).toEqual([
                 'Alice Johnson',
                 'Alice Cooper',
@@ -261,8 +262,6 @@ describe(`${GET_USERS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalUsers).toBe(2)
-            expect(structuredContent.filteredUsers).toBe(1)
             expect(structuredContent.users.map((user) => user.name)).toEqual(['Alice'])
         })
 
@@ -277,8 +276,6 @@ describe(`${GET_USERS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalUsers).toBe(1)
-            expect(structuredContent.filteredUsers).toBe(0)
             expect(structuredContent.users).toHaveLength(0)
         })
     })
@@ -302,16 +299,26 @@ describe(`${GET_USERS} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(
-                extractStructuredContent(result).users.map(({ id, userType, removed }) => ({
-                    id,
-                    userType,
-                    removed,
-                })),
-            ).toEqual([
-                { id: TEST_IDS.USER_1, userType: 'ADMIN', removed: false },
-                { id: TEST_IDS.USER_2, userType: 'GUEST', removed: true },
-            ])
+            const [admin, guest] = extractStructuredContent(result).users
+            expect(admin).toHaveProperty('userType', 'ADMIN')
+            expect(admin).not.toHaveProperty('removed')
+            expect(guest).toHaveProperty('userType', 'GUEST')
+            expect(guest).toHaveProperty('removed', true)
+        })
+
+        it('should omit the default user type and removed status', async () => {
+            mockCommsApi.workspaceUsers.getWorkspaceUsers.mockResolvedValue([
+                createMockWorkspaceUser({ userType: 'USER', removed: false }),
+            ] as never)
+
+            const result = await getUsers.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            const [user] = extractStructuredContent(result).users
+            expect(user).not.toHaveProperty('userType')
+            expect(user).not.toHaveProperty('removed')
         })
 
         it('should handle users without email', async () => {
@@ -350,8 +357,7 @@ describe(`${GET_USERS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalUsers).toBe(0)
-            expect(structuredContent.users).toHaveLength(0)
+            expect(structuredContent).toEqual({ type: 'get_users', users: [] })
         })
     })
 })

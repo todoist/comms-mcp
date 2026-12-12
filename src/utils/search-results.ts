@@ -3,7 +3,6 @@ import type { SearchResultItem } from './output-schemas.js'
 
 // Search result before URL/name enrichment, discriminated the same way as the output.
 export type RawSearchResult = {
-    id: string
     content: string
     creatorId: number
     created: string
@@ -13,7 +12,7 @@ export type RawSearchResult = {
           threadId: string
           commentId?: string
           channelId?: string
-          isClosed?: boolean
+          isClosed?: true
       }
     | { type: 'conversation'; conversationId: string; messageId: string }
 )
@@ -29,7 +28,6 @@ export type RawSearchResult = {
 export function toRawSearchResults(items: SearchResult[], toolName: string): RawSearchResult[] {
     const results = items.flatMap((r): RawSearchResult[] => {
         const common = {
-            id: r.id,
             content: r.snippet,
             creatorId: r.snippetCreatorId,
             created: r.snippetLastUpdated.toISOString(),
@@ -42,7 +40,8 @@ export function toRawSearchResults(items: SearchResult[], toolName: string): Raw
                     threadId: r.threadId,
                     commentId: r.commentId ?? undefined,
                     channelId: r.channelId ?? undefined,
-                    isClosed: r.closed ?? undefined,
+                    // Only a closed thread says so.
+                    ...(r.closed ? { isClosed: true as const } : {}),
                 },
             ]
         }
@@ -86,10 +85,7 @@ export function toSearchResultItems(
     },
 ): SearchResultItem[] {
     return results.map((r): SearchResultItem => {
-        const common = {
-            creatorName: userLookup[r.creatorId],
-            workspaceId,
-        }
+        const common = { creatorName: userLookup[r.creatorId] }
         if (r.type === 'thread') {
             return {
                 ...r,

@@ -4,6 +4,7 @@ import type { CommsTool } from '../comms-tool.js'
 import { normalizeAttachments } from '../utils/attachments.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
 import { contentFields } from '../utils/deleted.js'
+import { fetchOlderPage } from '../utils/older-page.js'
 import {
     LoadConversationOutputSchema,
     type OutputAttachment,
@@ -14,8 +15,12 @@ import {
     normalizeReactions,
     otherReactorIds,
     toOutputReactions,
+    toPeople,
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
+
+// Applied here too: a caller of execute that skips the schema gets no default.
+const DEFAULT_LIMIT = 30
 
 const ArgsSchema = {
     conversationId: z.string().describe('The conversation ID to load.'),
@@ -33,8 +38,14 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(50)
+        .default(DEFAULT_LIMIT)
         .describe('Maximum number of messages to return.'),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'Cursor for older messages, from the previous call. Pass the same other arguments with it.',
+        ),
     includeParticipants: z
         .boolean()
         .optional()
@@ -43,7 +54,7 @@ const ArgsSchema = {
     pinnedOnly: z
         .boolean()
         .optional()
-        .describe('Return only the pinned messages. Date filters and limit are ignored.'),
+        .describe('Return only the pinned messages. Date filters, limit and cursor are ignored.'),
 }
 
 type LoadConversationStructured = {
@@ -52,8 +63,7 @@ type LoadConversationStructured = {
         id: string
         workspaceId: number
         userIds: number[]
-        participantNames?: string[]
-        archived: boolean
+        archived?: true
         lastActive: string
         title?: string
         conversationUrl: string
@@ -63,22 +73,22 @@ type LoadConversationStructured = {
         content?: string
         deleted?: true
         creatorId: number
-        creatorName?: string
-        conversationId: string
         posted: string
-        messageUrl: string
         attachments?: OutputAttachment[]
         pinnedDate?: string
         pinnedBy?: number
         reactions: OutputReaction[]
     }>
+    hasMore?: true
+    cursor?: string
     totalMessages: number
+    people: Array<{ id: number; name: string }>
 }
 
 const loadConversation = {
     name: ToolNames.LOAD_CONVERSATION,
     description:
-        "Load a conversation (direct message) with its metadata and messages, including each message's emoji reactions. Supports filtering by timestamp and pagination.",
+        "Load a conversation (direct message) with its metadata and messages, including each message's emoji reactions. Returns the newest messages that match, oldest first; hasMore means older ones match too: pass cursor to get them. Link a message by appending `m/<messageId>` to conversationUrl.",
     parameters: ArgsSchema,
     outputSchema: LoadConversationOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -87,35 +97,56 @@ const loadConversation = {
             conversationId,
             newerThanDate,
             olderThanDate,
-            limit,
+            limit: requestedLimit,
             includeParticipants,
             pinnedOnly,
+            cursor,
         } = args
+        const limit = requestedLimit ?? DEFAULT_LIMIT
 
         // Fetch conversation metadata and messages in parallel
-        const [conversation, messages] = await Promise.all([
+        const [conversation, page] = await Promise.all([
             client.conversations.getConversation(conversationId),
             pinnedOnly
                 ? client.conversationMessages.getPinnedMessages(conversationId)
-                : client.conversationMessages.getMessages({
-                      conversationId,
-                      newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
-                      olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
+                : fetchOlderPage({
+                      toolName: ToolNames.LOAD_CONVERSATION,
                       limit,
+                      cursor,
+                      olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
+                      fetch: (bound) =>
+                          client.conversationMessages.getMessages({
+                              conversationId,
+                              newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
+                              ...bound,
+                          }),
                   }),
         ])
+        const {
+            items: messages,
+            hasMore,
+            cursor: nextCursor,
+        } = Array.isArray(page) ? { items: page, hasMore: false, cursor: undefined } : page
 
         const reactionsByMessage = new Map(
             messages.map((m) => [m.id, normalizeReactions(m.reactions)]),
         )
+        const participantIds = includeParticipants ? conversation.userIds : []
 
-        // Reactors outside the participants are looked up on their own, below.
-        const userIds = new Set(conversation.userIds)
+        // Every user the result names, in the order they are listed in people.
+        // Reactors outside these are looked up on their own, below.
+        const userIds = new Set(participantIds)
+        for (const message of messages) {
+            userIds.add(message.creator)
+            if (message.pinnedBy) {
+                userIds.add(message.pinnedBy)
+            }
+        }
         const reactorIds = otherReactorIds(reactionsByMessage.values(), userIds)
         const hasReactions = [...reactionsByMessage.values()].some((r) => r.length > 0)
-        // A participant that cannot be resolved is dropped rather than failing the
-        // whole conversation; the message list matters more than every name.
-        const [participants, reactors, sessionUserId] = await Promise.all([
+        // A user that cannot be resolved is dropped rather than failing the whole
+        // conversation; the message list matters more than every name.
+        const [users, reactors, sessionUserId] = await Promise.all([
             resolveUsersWithLog(
                 client,
                 ToolNames.LOAD_CONVERSATION,
@@ -134,21 +165,11 @@ const loadConversation = {
                 ? fetchSessionUserId(client, ToolNames.LOAD_CONVERSATION)
                 : Promise.resolve(undefined),
         ])
-        const userInfo = new Map([...participants, ...reactors])
+        const people = toPeople([...userIds, ...reactorIds], new Map([...users, ...reactors]))
 
         // Normalised once per message.
         const attachmentsByMessage = new Map(
             messages.map((m) => [m.id, normalizeAttachments(m.attachments)]),
-        )
-        const outputReactionsByMessage = new Map(
-            messages.map((m) => [
-                m.id,
-                toOutputReactions(
-                    reactionsByMessage.get(m.id) ?? [],
-                    (id) => userInfo.get(id)?.fullName,
-                    sessionUserId,
-                ),
-            ]),
         )
 
         const structuredContent: LoadConversationStructured = {
@@ -157,12 +178,8 @@ const loadConversation = {
                 id: conversation.id,
                 title: conversation.title ?? undefined,
                 workspaceId: conversation.workspaceId,
-                userIds: includeParticipants ? conversation.userIds : [],
-                participantNames: includeParticipants
-                    ? // An unresolved name falls back to its ID, so names line up with userIds.
-                      conversation.userIds.map((id) => userInfo.get(id)?.fullName ?? String(id))
-                    : undefined,
-                archived: conversation.archived,
+                userIds: participantIds,
+                ...(conversation.archived && { archived: true }),
                 lastActive: conversation.lastActive.toISOString(),
                 conversationUrl:
                     conversation.url ??
@@ -175,22 +192,15 @@ const loadConversation = {
                 id: m.id,
                 ...contentFields(m),
                 creatorId: m.creator,
-                creatorName: userInfo.get(m.creator)?.fullName,
-                conversationId: m.conversationId,
                 posted: m.posted.toISOString(),
-                messageUrl:
-                    m.url ??
-                    getFullCommsURL({
-                        workspaceId: m.workspaceId,
-                        conversationId: m.conversationId,
-                        messageId: m.id,
-                    }),
                 attachments: attachmentsByMessage.get(m.id),
                 pinnedDate: m.pinnedDate?.toISOString(),
                 pinnedBy: m.pinnedBy ?? undefined,
-                reactions: outputReactionsByMessage.get(m.id) ?? [],
+                reactions: toOutputReactions(reactionsByMessage.get(m.id) ?? [], sessionUserId),
             })),
+            ...(hasMore && { hasMore: true, cursor: nextCursor }),
             totalMessages: conversation.messageCount ?? 0,
+            people,
         }
 
         return { structuredContent }

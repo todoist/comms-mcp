@@ -1,13 +1,8 @@
 import type { Channel } from '@todoist/comms-sdk'
-import type { ChannelOutputFields } from '../utils/output-schemas.js'
+import type { ChannelOutputFields, ListChannelsOutput } from '../utils/output-schemas.js'
 import { getChannelUrl } from '../utils/url-helpers.js'
 
-type ChannelListData = ChannelOutputFields & {
-    id: string
-    creatorId: number
-    creatorName?: string
-    color?: number
-}
+type ChannelListData = ListChannelsOutput['channels'][number]
 
 type ChannelMutationData = ChannelOutputFields & {
     channelId: string
@@ -16,14 +11,21 @@ type ChannelMutationData = ChannelOutputFields & {
     userIds?: number[]
 }
 
-function getChannelOutputFields(channel: Channel): ChannelOutputFields {
+// The fields every channel shape shares.
+function getChannelCommonFields(channel: Channel) {
     return {
         name: channel.name,
         ...(channel.description != null ? { description: channel.description } : {}),
         public: channel.public,
+        channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
+    }
+}
+
+function getChannelOutputFields(channel: Channel): ChannelOutputFields {
+    return {
+        ...getChannelCommonFields(channel),
         archived: channel.archived,
         created: channel.created.toISOString(),
-        channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
     }
 }
 
@@ -37,12 +39,14 @@ function getChannelMutationData(channel: Channel): ChannelMutationData {
     }
 }
 
-function getChannelListData(channel: Channel, creatorName?: string): ChannelListData {
+// A trimmed shape for listing many channels: no creation date, and `archived`
+// only when true. Create and update keep the full shape above.
+function getChannelListData(channel: Channel): ChannelListData {
     return {
         id: channel.id,
-        ...getChannelOutputFields(channel),
+        ...getChannelCommonFields(channel),
+        ...(channel.archived ? { archived: true } : {}),
         creatorId: channel.creator,
-        ...(creatorName ? { creatorName } : {}),
         ...(channel.color != null ? { color: channel.color } : {}),
     }
 }

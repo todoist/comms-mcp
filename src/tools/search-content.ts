@@ -19,7 +19,7 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(50)
+        .default(30)
         .describe('Maximum number of results to return.'),
     cursor: z.string().optional().describe('Cursor for pagination.'),
 }
@@ -111,10 +111,7 @@ const searchContent = {
 
         const structuredContent: SearchContentStructured = {
             type: 'search_results',
-            query,
-            workspaceId,
             results: toSearchResultItems(results, { workspaceId, userLookup, channelLookup }),
-            totalResults: results.length,
             hasMore,
             cursor: responseCursor,
         }

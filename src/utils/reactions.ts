@@ -56,18 +56,35 @@ export function fetchSessionUserId(
 }
 
 /**
- * Shapes reactions for structured output, naming each user with `nameOf` and
- * marking the session user's own when its ID is known.
+ * Shapes reactions for structured output, marking the session user's own when
+ * its ID is known. Names are left to the result's `people`.
  */
 export function toOutputReactions(
     reactions: readonly Reaction[],
-    nameOf: (id: number) => string | undefined,
     sessionUserId: number | undefined,
 ): OutputReaction[] {
     return reactions.map(({ emoji, userIds }) => ({
         emoji,
-        count: userIds.length,
-        users: userIds.map((id) => ({ id, name: nameOf(id) })),
-        reactedByMe: sessionUserId === undefined ? undefined : userIds.includes(sessionUserId),
+        userIds,
+        ...(sessionUserId !== undefined &&
+            userIds.includes(sessionUserId) && { reactedByMe: true as const }),
     }))
+}
+
+/**
+ * Names the given user IDs from `users`, each once and in the order given,
+ * leaving out an ID that could not be resolved.
+ */
+export function toPeople(
+    ids: Iterable<number>,
+    users: ReadonlyMap<number, { fullName: string }>,
+): Array<{ id: number; name: string }> {
+    const people: Array<{ id: number; name: string }> = []
+    for (const id of new Set(ids)) {
+        const user = users.get(id)
+        if (user) {
+            people.push({ id, name: user.fullName })
+        }
+    }
+    return people
 }

@@ -143,24 +143,41 @@ describe(`${GET_MENTIONS} tool`, () => {
             mockCommsApi,
         )
 
-        const { structuredContent } = result
-        expect(structuredContent).toEqual(
-            expect.objectContaining({
-                type: 'mentions_results',
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                totalResults: 1,
-                hasMore: false,
-            }),
+        // No workspace echo, no count, no result key, and an open thread
+        // carries no isClosed.
+        expect(result.structuredContent).toEqual({
+            type: 'mentions_results',
+            hasMore: false,
+            results: [
+                {
+                    type: 'thread',
+                    threadId: TEST_IDS.THREAD_1,
+                    channelId: TEST_IDS.CHANNEL_1,
+                    channelName: 'Test Channel',
+                    content: 'You were mentioned here',
+                    creatorId: TEST_IDS.USER_1,
+                    creatorName: 'Test User 1',
+                    created: '2024-01-01T00:00:00.000Z',
+                    url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/`,
+                },
+            ],
+        })
+        expect(result.structuredContent.results[0]).not.toHaveProperty('isClosed')
+    })
+
+    it('asks the API for 30 results when no limit is given', async () => {
+        mockCommsApi.search.search.mockResolvedValue({
+            items: [],
+            hasMore: false,
+            isPlanRestricted: false,
+        })
+        const args = z.object(getMentions.parameters).parse({ workspaceId: TEST_IDS.WORKSPACE_1 })
+
+        await getMentions.execute(args, mockCommsApi)
+
+        expect(mockCommsApi.search.search).toHaveBeenCalledWith(
+            expect.objectContaining({ limit: 30 }),
         )
-        expect(structuredContent?.results[0]).toEqual(
-            expect.objectContaining({
-                type: 'thread',
-                content: 'You were mentioned here',
-                creatorName: 'Test User 1',
-                channelName: 'Test Channel',
-            }),
-        )
-        expect(structuredContent?.results[0]?.url).toContain(`${TEST_IDS.THREAD_1}`)
     })
 
     it('exposes pagination cursor when hasMore is true', async () => {
@@ -305,7 +322,6 @@ describe(`${GET_MENTIONS} tool`, () => {
 
         const { structuredContent } = result
         expect(structuredContent?.results).toHaveLength(1)
-        expect(structuredContent?.totalResults).toBe(1)
         expect(structuredContent?.results[0]).toEqual(
             expect.objectContaining({ threadId: TEST_IDS.THREAD_1 }),
         )
@@ -354,9 +370,11 @@ describe(`${GET_MENTIONS} tool`, () => {
             mockCommsApi,
         )
 
-        expect(result.structuredContent).toEqual(
-            expect.objectContaining({ results: [], totalResults: 0, hasMore: false }),
-        )
+        expect(result.structuredContent).toEqual({
+            type: 'mentions_results',
+            results: [],
+            hasMore: false,
+        })
     })
 
     it('propagates API errors', async () => {

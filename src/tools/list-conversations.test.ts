@@ -110,8 +110,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                totalConversations: 2,
                 hasMore: false,
                 conversations: expect.arrayContaining([
                     expect.objectContaining({
@@ -119,7 +117,6 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                         title: 'Project Discussion',
                         userIds: [TEST_IDS.USER_1, TEST_IDS.USER_2],
                         participantNames: ['Alice Johnson', 'Bob Smith'],
-                        archived: false,
                     }),
                     expect.objectContaining({
                         id: TEST_IDS.CONVERSATION_2,
@@ -142,9 +139,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
                 conversations: [],
-                totalConversations: 0,
                 hasMore: false,
             })
         })
@@ -163,7 +158,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalConversations).toBe(1)
+            expect(structuredContent.conversations).toHaveLength(1)
         })
     })
 
@@ -237,6 +232,24 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.conversations[0].archived).toBe(true)
+        })
+
+        it('should leave out archived and workspaceId for an active conversation', async () => {
+            mockCommsApi.conversations.getConversations.mockResolvedValue([
+                createMockConversation({ archived: false }),
+            ])
+            mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(
+                usersByIds([{ id: TEST_IDS.USER_1, fullName: 'Alice' }]),
+            )
+
+            const result = await listConversations.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1 },
+                mockCommsApi,
+            )
+
+            const structuredContent = extractStructuredContent(result)
+            expect(structuredContent.conversations[0]).not.toHaveProperty('archived')
+            expect(structuredContent.conversations[0]).not.toHaveProperty('workspaceId')
         })
 
         it('should generate a conversation URL when the SDK does not provide one', async () => {
@@ -418,11 +431,12 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             })
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalConversations).toBe(2)
+            expect(structuredContent.conversations).toHaveLength(2)
             expect(structuredContent.conversations).toEqual([
-                expect.objectContaining({ title: 'Active Chat', archived: false }),
+                expect.objectContaining({ title: 'Active Chat' }),
                 expect.objectContaining({ title: 'Archived Chat', archived: true }),
             ])
+            expect(structuredContent.conversations[0]).not.toHaveProperty('archived')
         })
     })
 
@@ -477,7 +491,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 '01900000-0000-7000-8000-000000000003',
                 '01900000-0000-7000-8000-000000000002',
             ])
-            expect(structuredContent.totalConversations).toBe(2)
+            expect(structuredContent.conversations).toHaveLength(2)
             expect(structuredContent.hasMore).toBe(true)
             expect(structuredContent.cursor).toEqual(expect.any(String))
         })
@@ -491,7 +505,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalConversations).toBe(2)
+            expect(structuredContent.conversations).toHaveLength(2)
             expect(structuredContent.hasMore).toBe(false)
             expect(structuredContent).not.toHaveProperty('cursor')
         })
@@ -598,7 +612,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 'conv-alice-bob',
                 'conv-alice-bob-2',
             ])
-            expect(structuredContent.totalConversations).toBe(2)
+            expect(structuredContent.conversations).toHaveLength(2)
             expect(structuredContent).not.toHaveProperty('hasMore')
             expect(structuredContent).not.toHaveProperty('cursor')
             expect(structuredContent).not.toHaveProperty('notes')
@@ -742,9 +756,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
             expect(extractStructuredContent(result)).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
                 conversations: [],
-                totalConversations: 0,
                 notes: [
                     'No active conversation has exactly these participants. Set includeArchived to true to also search archived conversations.',
                 ],
@@ -765,9 +777,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
             expect(extractStructuredContent(result)).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
                 conversations: [],
-                totalConversations: 0,
             })
         })
 
@@ -856,16 +866,12 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                totalConversations: 1,
                 conversations: [
                     {
                         id: TEST_IDS.CONVERSATION_2,
-                        workspaceId: TEST_IDS.WORKSPACE_1,
                         title: 'Outcasts',
                         userIds: [TEST_IDS.USER_1],
                         participantNames: ['Alice'],
-                        archived: false,
                         lastActive: '2024-01-01T00:00:00.000Z',
                         conversationUrl: expect.stringContaining(`/msg/${TEST_IDS.CONVERSATION_2}`),
                     },
@@ -888,7 +894,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             expect(mockCommsApi.conversations.getConversation).toHaveBeenCalledTimes(1)
-            expect(extractStructuredContent(result).totalConversations).toBe(1)
+            expect(extractStructuredContent(result).conversations).toHaveLength(1)
         })
 
         it('should drop archived hits by default', async () => {
@@ -906,10 +912,11 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalConversations).toBe(1)
+            expect(structuredContent.conversations).toHaveLength(1)
             expect(structuredContent.conversations).toEqual([
-                expect.objectContaining({ id: TEST_IDS.CONVERSATION_1, archived: false }),
+                expect.objectContaining({ id: TEST_IDS.CONVERSATION_1 }),
             ])
+            expect(structuredContent.conversations[0]).not.toHaveProperty('archived')
         })
 
         it('should keep archived hits when includeArchived is true', async () => {
@@ -931,11 +938,12 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalConversations).toBe(2)
+            expect(structuredContent.conversations).toHaveLength(2)
             expect(structuredContent.conversations).toEqual([
-                expect.objectContaining({ id: TEST_IDS.CONVERSATION_1, archived: false }),
+                expect.objectContaining({ id: TEST_IDS.CONVERSATION_1 }),
                 expect.objectContaining({ id: TEST_IDS.CONVERSATION_2, archived: true }),
             ])
+            expect(structuredContent.conversations[0]).not.toHaveProperty('archived')
         })
 
         it('should drop a hit whose conversation no longer exists and log it', async () => {
@@ -957,7 +965,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.totalConversations).toBe(1)
+            expect(structuredContent.conversations).toHaveLength(1)
             expect(structuredContent.conversations).toEqual([
                 expect.objectContaining({ id: TEST_IDS.CONVERSATION_2 }),
             ])
@@ -983,9 +991,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
             expect(extractStructuredContent(result)).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
                 conversations: [],
-                totalConversations: 0,
             })
             consoleError.mockRestore()
         })
@@ -1016,9 +1022,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
             expect(extractStructuredContent(result)).toEqual({
                 type: 'list_conversations',
-                workspaceId: TEST_IDS.WORKSPACE_1,
                 conversations: [],
-                totalConversations: 0,
             })
         })
 
@@ -1065,7 +1069,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             expect(mockCommsApi.conversations.getConversation).not.toHaveBeenCalled()
-            expect(extractStructuredContent(result).totalConversations).toBe(0)
+            expect(extractStructuredContent(result).conversations).toHaveLength(0)
         })
 
         it.each([
@@ -1128,9 +1132,11 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(extractStructuredContent(result).conversations).toEqual([
-                expect.objectContaining({ id: TEST_IDS.CONVERSATION_2, archived: false }),
+            const { conversations } = extractStructuredContent(result)
+            expect(conversations).toEqual([
+                expect.objectContaining({ id: TEST_IDS.CONVERSATION_2 }),
             ])
+            expect(conversations[0]).not.toHaveProperty('archived')
         })
 
         it('should load a conversation once when hits on different pages share it', async () => {
@@ -1149,7 +1155,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
 
             expect(mockCommsApi.search.search).toHaveBeenCalledTimes(2)
             expect(mockCommsApi.conversations.getConversation).toHaveBeenCalledTimes(1)
-            expect(extractStructuredContent(result).totalConversations).toBe(1)
+            expect(extractStructuredContent(result).conversations).toHaveLength(1)
         })
 
         it('should throw rather than return a partial result when the search matches too much', async () => {
@@ -1196,7 +1202,7 @@ describe(`${LIST_CONVERSATIONS} tool`, () => {
             )
 
             expect(mockCommsApi.search.search).toHaveBeenCalledTimes(11)
-            expect(extractStructuredContent(result).totalConversations).toBe(1000)
+            expect(extractStructuredContent(result).conversations).toHaveLength(1000)
         })
 
         it('should throw rather than stop when the search says more follow but sends no cursor', async () => {

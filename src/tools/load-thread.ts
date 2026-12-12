@@ -4,6 +4,7 @@ import type { CommsTool } from '../comms-tool.js'
 import { normalizeAttachments } from '../utils/attachments.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
 import { contentFields } from '../utils/deleted.js'
+import { fetchOlderPage } from '../utils/older-page.js'
 import {
     LoadThreadOutputSchema,
     type OutputAttachment,
@@ -14,8 +15,12 @@ import {
     normalizeReactions,
     otherReactorIds,
     toOutputReactions,
+    toPeople,
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
+
+// Applied here too: a caller of execute that skips the schema gets no default.
+const DEFAULT_LIMIT = 30
 
 const ArgsSchema = {
     threadId: z.string().describe('The thread ID to load.'),
@@ -33,8 +38,14 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(50)
+        .default(DEFAULT_LIMIT)
         .describe('Maximum number of comments to return.'),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'Cursor for older comments, from the previous call. Pass the same other arguments with it.',
+        ),
     includeParticipants: z
         .boolean()
         .optional()
@@ -43,7 +54,7 @@ const ArgsSchema = {
     pinnedOnly: z
         .boolean()
         .optional()
-        .describe('Return only the pinned comments. Date filters and limit are ignored.'),
+        .describe('Return only the pinned comments. Date filters, limit and cursor are ignored.'),
 }
 
 type LoadThreadStructured = {
@@ -56,14 +67,12 @@ type LoadThreadStructured = {
         channelName?: string
         workspaceId: number
         creator: number
-        creatorName?: string
         posted: string
         commentCount: number
-        isArchived: boolean
-        inInbox: boolean
-        isClosed: boolean
+        isArchived?: true
+        inInbox?: true
+        isClosed?: true
         participants?: number[]
-        participantNames?: string[]
         threadUrl: string
         attachments?: OutputAttachment[]
         reactions: OutputReaction[]
@@ -73,55 +82,76 @@ type LoadThreadStructured = {
         content?: string
         deleted?: true
         creator: number
-        creatorName?: string
-        threadId: string
         posted: string
-        commentUrl: string
         attachments?: OutputAttachment[]
         pinnedDate?: string
         pinnedBy?: number
         reactions: OutputReaction[]
     }>
+    hasMore?: true
+    cursor?: string
     totalComments: number
+    people: Array<{ id: number; name: string }>
 }
 
 const loadThread = {
     name: ToolNames.LOAD_THREAD,
     description:
-        'Load a thread with its metadata and comments, including emoji reactions on the thread and each comment. Supports filtering by timestamp and pagination.',
+        'Load a thread with its metadata and comments, including emoji reactions on the thread and each comment. Returns the newest comments that match, oldest first; hasMore means older ones match too: pass cursor to get them. Link a comment by appending `c/<commentId>` to threadUrl.',
     parameters: ArgsSchema,
     outputSchema: LoadThreadOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
-        const { threadId, newerThanDate, olderThanDate, limit, includeParticipants, pinnedOnly } =
-            args
+        const {
+            threadId,
+            newerThanDate,
+            olderThanDate,
+            limit: requestedLimit,
+            cursor,
+            includeParticipants,
+            pinnedOnly,
+        } = args
+        const limit = requestedLimit ?? DEFAULT_LIMIT
 
         // Fetch thread metadata and comments in parallel
-        const [thread, comments] = await Promise.all([
+        const [thread, page] = await Promise.all([
             client.threads.getThread(threadId),
             pinnedOnly
                 ? client.comments.getPinnedComments(threadId)
-                : client.comments.getComments({
-                      threadId,
-                      newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
-                      olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
+                : fetchOlderPage({
+                      toolName: ToolNames.LOAD_THREAD,
                       limit,
+                      cursor,
+                      olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
+                      fetch: (bound) =>
+                          client.comments.getComments({
+                              threadId,
+                              newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
+                              ...bound,
+                          }),
                   }),
         ])
+        const {
+            items: comments,
+            hasMore,
+            cursor: nextCursor,
+        } = Array.isArray(page) ? { items: page, hasMore: false, cursor: undefined } : page
 
         const threadReactions = normalizeReactions(thread.reactions)
         const reactionsByComment = new Map(
             comments.map((c) => [c.id, normalizeReactions(c.reactions)]),
         )
+        const participants = includeParticipants ? (thread.participants ?? undefined) : undefined
 
-        // Collect all unique user IDs
+        // Every user the result names, in the order they are listed in people.
         const userIds = new Set<number>([thread.creator])
+        for (const participantId of participants ?? []) {
+            userIds.add(participantId)
+        }
         for (const comment of comments) {
             userIds.add(comment.creator)
-        }
-        if (includeParticipants && thread.participants) {
-            for (const participantId of thread.participants) {
-                userIds.add(participantId)
+            if (comment.pinnedBy) {
+                userIds.add(comment.pinnedBy)
             }
         }
         const reactorIds = otherReactorIds(
@@ -155,27 +185,12 @@ const loadThread = {
                 : Promise.resolve(undefined),
         ])
 
-        const userLookup: Record<number, string> = {}
-        for (const [id, user] of [...users, ...reactors]) {
-            userLookup[id] = user.fullName
-        }
-
-        const creatorName = userLookup[thread.creator]
+        const people = toPeople([...userIds, ...reactorIds], new Map([...users, ...reactors]))
 
         // Normalised once per thread and comment.
         const threadAttachments = normalizeAttachments(thread.attachments)
         const attachmentsByComment = new Map(
             comments.map((c) => [c.id, normalizeAttachments(c.attachments)]),
-        )
-        function nameOf(id: number) {
-            return userLookup[id]
-        }
-        const threadOutputReactions = toOutputReactions(threadReactions, nameOf, sessionUserId)
-        const outputReactionsByComment = new Map(
-            comments.map((c) => [
-                c.id,
-                toOutputReactions(reactionsByComment.get(c.id) ?? [], nameOf, sessionUserId),
-            ]),
         )
 
         const structuredContent: LoadThreadStructured = {
@@ -188,19 +203,12 @@ const loadThread = {
                 channelName: channel.name,
                 workspaceId: thread.workspaceId,
                 creator: thread.creator,
-                creatorName,
                 posted: thread.posted.toISOString(),
                 commentCount: thread.commentCount,
-                isArchived: thread.isArchived,
-                inInbox: thread.inInbox ?? false,
-                isClosed: thread.closed ?? false,
-                participants: includeParticipants ? (thread.participants ?? undefined) : undefined,
-                participantNames:
-                    includeParticipants && thread.participants
-                        ? thread.participants
-                              .map((id) => userLookup[id])
-                              .filter((name): name is string => name !== undefined)
-                        : undefined,
+                ...(thread.isArchived && { isArchived: true }),
+                ...(thread.inInbox && { inInbox: true }),
+                ...(thread.closed && { isClosed: true }),
+                participants,
                 threadUrl:
                     thread.url ??
                     getFullCommsURL({
@@ -209,29 +217,21 @@ const loadThread = {
                         threadId: thread.id,
                     }),
                 attachments: threadAttachments,
-                reactions: threadOutputReactions,
+                reactions: toOutputReactions(threadReactions, sessionUserId),
             },
             comments: comments.map((c) => ({
                 id: c.id,
                 ...contentFields(c),
                 creator: c.creator,
-                creatorName: userLookup[c.creator],
-                threadId: c.threadId,
                 posted: c.posted.toISOString(),
-                commentUrl:
-                    c.url ??
-                    getFullCommsURL({
-                        workspaceId: c.workspaceId,
-                        channelId: c.channelId,
-                        threadId: c.threadId,
-                        commentId: c.id,
-                    }),
                 attachments: attachmentsByComment.get(c.id),
                 pinnedDate: c.pinnedDate?.toISOString(),
                 pinnedBy: c.pinnedBy ?? undefined,
-                reactions: outputReactionsByComment.get(c.id) ?? [],
+                reactions: toOutputReactions(reactionsByComment.get(c.id) ?? [], sessionUserId),
             })),
+            ...(hasMore && { hasMore: true, cursor: nextCursor }),
             totalComments: thread.commentCount,
+            people,
         }
 
         return { structuredContent }

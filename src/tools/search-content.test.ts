@@ -113,39 +113,55 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 }),
             )
 
-            const { structuredContent } = result
-            expect(structuredContent).toEqual(
-                expect.objectContaining({
-                    type: 'search_results',
-                    query: 'test query',
-                    workspaceId: TEST_IDS.WORKSPACE_1,
-                    totalResults: 2,
-                    hasMore: false,
-                }),
-            )
-            expect(structuredContent?.results).toHaveLength(2)
-            expect(structuredContent?.results[0]).toEqual(
-                expect.objectContaining({
-                    id: `thread_${TEST_IDS.THREAD_1}`,
-                    type: 'thread',
-                    threadId: TEST_IDS.THREAD_1,
-                    content: 'Test thread matching query',
-                    created: '2024-01-01T00:00:00.000Z',
-                    creatorName: 'Test User 1',
-                    channelName: 'Test Channel',
-                    url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/`,
-                }),
-            )
-            // The comment match keeps the thread as container and deep-links to the comment
-            expect(structuredContent?.results[1]).toEqual(
-                expect.objectContaining({
-                    id: `thread_${TEST_IDS.THREAD_2}`,
-                    type: 'thread',
-                    threadId: TEST_IDS.THREAD_2,
-                    commentId: TEST_IDS.COMMENT_1,
-                    creatorName: 'Test User 1',
-                    url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_2}/c/${TEST_IDS.COMMENT_1}`,
-                }),
+            // No query or workspace echo, no count, no result key, and an open
+            // thread carries no isClosed.
+            expect(result.structuredContent).toEqual({
+                type: 'search_results',
+                hasMore: false,
+                results: [
+                    {
+                        type: 'thread',
+                        threadId: TEST_IDS.THREAD_1,
+                        channelId: TEST_IDS.CHANNEL_1,
+                        channelName: 'Test Channel',
+                        content: 'Test thread matching query',
+                        creatorId: TEST_IDS.USER_1,
+                        creatorName: 'Test User 1',
+                        created: '2024-01-01T00:00:00.000Z',
+                        url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/`,
+                    },
+                    // The comment match keeps the thread as container and deep-links to the comment
+                    {
+                        type: 'thread',
+                        threadId: TEST_IDS.THREAD_2,
+                        commentId: TEST_IDS.COMMENT_1,
+                        channelId: TEST_IDS.CHANNEL_1,
+                        channelName: 'Test Channel',
+                        content: 'Test comment matching query',
+                        creatorId: TEST_IDS.USER_1,
+                        creatorName: 'Test User 1',
+                        created: '2024-01-01T00:00:00.000Z',
+                        url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_2}/c/${TEST_IDS.COMMENT_1}`,
+                    },
+                ],
+            })
+            expect(result.structuredContent.results[0]).not.toHaveProperty('isClosed')
+        })
+
+        it('should ask the API for 30 results when no limit is given', async () => {
+            mockCommsApi.search.search.mockResolvedValue({
+                items: [],
+                hasMore: false,
+                isPlanRestricted: false,
+            })
+            const args = z
+                .object(searchContent.parameters)
+                .parse({ query: 'launch', workspaceId: TEST_IDS.WORKSPACE_1 })
+
+            await searchContent.execute(args, mockCommsApi)
+
+            expect(mockCommsApi.search.search).toHaveBeenCalledWith(
+                expect.objectContaining({ limit: 30 }),
             )
         })
 
@@ -317,9 +333,11 @@ describe(`${SEARCH_CONTENT} tool`, () => {
             const results = result.structuredContent?.results ?? []
             expect(results.map((r) => (r.type === 'thread' ? r.isClosed : null))).toEqual([
                 true,
-                false,
+                undefined,
                 undefined,
             ])
+            expect(results[1]).not.toHaveProperty('isClosed')
+            expect(results[2]).not.toHaveProperty('isClosed')
         })
     })
 
@@ -366,16 +384,16 @@ describe(`${SEARCH_CONTENT} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent?.results).toHaveLength(1)
-            expect(structuredContent?.results[0]).toEqual(
-                expect.objectContaining({
-                    id: `conversation_${TEST_IDS.CONVERSATION_1}`,
-                    type: 'conversation',
-                    conversationId: TEST_IDS.CONVERSATION_1,
-                    messageId: TEST_IDS.MESSAGE_1,
-                    content: 'Conversation matching query',
-                    url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/msg/${TEST_IDS.CONVERSATION_1}/m/${TEST_IDS.MESSAGE_1}`,
-                }),
-            )
+            expect(structuredContent?.results[0]).toEqual({
+                type: 'conversation',
+                conversationId: TEST_IDS.CONVERSATION_1,
+                messageId: TEST_IDS.MESSAGE_1,
+                content: 'Conversation matching query',
+                creatorId: TEST_IDS.USER_1,
+                creatorName: 'Test User 1',
+                created: '2024-01-01T00:00:00.000Z',
+                url: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/msg/${TEST_IDS.CONVERSATION_1}/m/${TEST_IDS.MESSAGE_1}`,
+            })
         })
     })
 
@@ -509,7 +527,6 @@ describe(`${SEARCH_CONTENT} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent?.results).toHaveLength(1)
-            expect(structuredContent?.totalResults).toBe(1)
             expect(structuredContent?.results[0]).toEqual(
                 expect.objectContaining({ threadId: TEST_IDS.THREAD_1 }),
             )
@@ -533,9 +550,11 @@ describe(`${SEARCH_CONTENT} tool`, () => {
                 mockCommsApi,
             )
 
-            expect(result.structuredContent).toEqual(
-                expect.objectContaining({ results: [], totalResults: 0, hasMore: false }),
-            )
+            expect(result.structuredContent).toEqual({
+                type: 'search_results',
+                results: [],
+                hasMore: false,
+            })
             expect(mockCommsApi.workspaceUsers.getUsersByIds).not.toHaveBeenCalled()
         })
     })

@@ -29,27 +29,25 @@ type UserData = {
     shortName: string
     email?: string
     userType?: UserType
-    removed: boolean
+    removed?: true
     timezone?: string
     restricted?: boolean
 }
 
 type GetUsersStructured = Record<string, unknown> & {
     type: 'get_users'
-    workspaceId: number
     users: UserData[]
-    totalUsers: number
-    filteredUsers: number
 }
 
 // A restricted profile carries no email, user type or timezone, so those stay
-// absent rather than being filled with a placeholder.
+// absent rather than being filled with a placeholder. Defaults are left out to
+// save tokens: `removed` only when true, `userType` only when not "USER".
 function toUserData(user: VisibleWorkspaceUser): UserData {
     const base = {
         id: user.id,
         name: user.fullName,
         shortName: user.shortName,
-        removed: user.removed,
+        ...(user.removed && { removed: true as const }),
     }
     if (isRestrictedWorkspaceUser(user)) {
         return { ...base, restricted: true }
@@ -57,7 +55,7 @@ function toUserData(user: VisibleWorkspaceUser): UserData {
     return {
         ...base,
         ...(user.email && { email: user.email }),
-        userType: user.userType,
+        ...(user.userType !== 'USER' && { userType: user.userType }),
         timezone: user.timezone,
     }
 }
@@ -86,8 +84,6 @@ const getUsers = {
             users = userIds.flatMap((id) => byId.get(id) ?? [])
         }
 
-        const totalUsers = users.length
-
         // Apply search filter if provided, before building output objects
         let matchedUsers = users
         if (searchText) {
@@ -99,14 +95,9 @@ const getUsers = {
                 return nameMatch || emailMatch
             })
         }
-        const filteredUsers = matchedUsers.map(toUserData)
-
         const structuredContent: GetUsersStructured = {
             type: 'get_users',
-            workspaceId,
-            users: filteredUsers,
-            totalUsers,
-            filteredUsers: filteredUsers.length,
+            users: matchedUsers.map(toUserData),
         }
 
         return { structuredContent }

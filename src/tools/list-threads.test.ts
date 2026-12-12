@@ -126,8 +126,6 @@ describe(`${LIST_THREADS} tool`, () => {
         })
         expect(extractStructuredContent(result)).toEqual({
             type: 'list_threads',
-            workspaceId: TEST_IDS.WORKSPACE_1,
-            channelId: TEST_IDS.CHANNEL_1,
             threads: [
                 {
                     id: TEST_IDS.THREAD_1,
@@ -144,9 +142,23 @@ describe(`${LIST_THREADS} tool`, () => {
                     threadUrl: `https://comms.todoist.com/${TEST_IDS.WORKSPACE_1}/ch/${TEST_IDS.CHANNEL_1}/t/${TEST_IDS.THREAD_1}/`,
                 },
             ],
-            totalThreads: 1,
             hasMore: false,
         })
+    })
+
+    it('leaves out closed when the thread is open', async () => {
+        mockCommsApi.threads.getThreads.mockResolvedValue([
+            createMockThread({ id: TEST_IDS.THREAD_1, closed: false }),
+        ])
+
+        const result = await listThreads.execute(
+            { workspaceId: TEST_IDS.WORKSPACE_1 },
+            mockCommsApi,
+        )
+
+        const [thread] = (extractStructuredContent(result) as { threads: object[] }).threads
+        expect(thread).toMatchObject({ id: TEST_IDS.THREAD_1 })
+        expect(thread).not.toHaveProperty('closed')
     })
 
     it('lists threads across the workspace, naming each channel', async () => {
@@ -249,7 +261,6 @@ describe(`${LIST_THREADS} tool`, () => {
         expect(mockCommsApi.channels.getChannel).not.toHaveBeenCalled()
         expect(extractStructuredContent(result)).toMatchObject({
             threads: [],
-            totalThreads: 0,
             hasMore: false,
         })
     })
@@ -267,8 +278,13 @@ describe(`${LIST_THREADS} tool`, () => {
                 mockCommsApi,
             )
 
-            const structured = extractStructuredContent(result)
-            expect(structured).toMatchObject({ totalThreads: 2, hasMore: true })
+            const structured = extractStructuredContent(result) as {
+                threads: Array<{ id: string }>
+                cursor?: string
+            }
+            expect(structured.threads.map((t) => t.id)).toEqual(['a', 'b'])
+            expect(structured).toMatchObject({ hasMore: true })
+            expect(structured).not.toHaveProperty('totalThreads')
             expect(structured.cursor).toEqual(expect.any(String))
         })
 
