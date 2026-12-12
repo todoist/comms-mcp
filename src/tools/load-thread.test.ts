@@ -286,6 +286,46 @@ describe(`${LOAD_THREAD} tool`, () => {
                 expect(structuredContent.hasMore).toBe(true)
             })
 
+            it('sends a cursor with hasMore that gets the older comments on the next call', async () => {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+                // Posted one second apart: comment-0 at second 100, comment-4 at 104.
+                const dated = Array.from({ length: 5 }, (_, i) =>
+                    createMockComment({
+                        id: `comment-${i}`,
+                        creator: TEST_IDS.USER_1,
+                        posted: new Date((100 + i) * 1000),
+                    }),
+                )
+                const args = { threadId: TEST_IDS.THREAD_1, limit: 3, includeParticipants: false }
+                mockCommsApi.comments.getComments.mockResolvedValueOnce(dated.slice(1))
+
+                const first = await loadThread.execute(args, mockCommsApi)
+
+                expect(first.structuredContent.hasMore).toBe(true)
+                expect(first.structuredContent.cursor).toEqual(expect.any(String))
+
+                // The API bound is to the second; the next call asks up to the end of
+                // the oldest second returned and drops the comment already seen there.
+                mockCommsApi.comments.getComments.mockResolvedValueOnce(dated.slice(0, 3))
+
+                const second = await loadThread.execute(
+                    { ...args, cursor: first.structuredContent.cursor },
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.comments.getComments).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ olderThan: new Date(103 * 1000) }),
+                )
+                expect(second.structuredContent.comments.map((m) => m.id)).toEqual([
+                    'comment-0',
+                    'comment-1',
+                ])
+                expect(second.structuredContent).not.toHaveProperty('hasMore')
+                expect(second.structuredContent).not.toHaveProperty('cursor')
+            })
+
             it('leaves out hasMore when every matching comment fits', async () => {
                 const { structuredContent } = await load(comments(3))
 

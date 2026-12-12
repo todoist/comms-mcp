@@ -275,6 +275,53 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 expect(structuredContent.hasMore).toBe(true)
             })
 
+            it('sends a cursor with hasMore that gets the older messages on the next call', async () => {
+                mockCommsApi.conversations.getConversation.mockResolvedValue(
+                    createMockConversation(),
+                )
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+                // Posted one second apart: message-0 at second 100, message-4 at 104.
+                const dated = Array.from({ length: 5 }, (_, i) =>
+                    createMockConversationMessage({
+                        id: `message-${i}`,
+                        creator: TEST_IDS.USER_1,
+                        posted: new Date((100 + i) * 1000),
+                    }),
+                )
+                const args = {
+                    conversationId: TEST_IDS.CONVERSATION_1,
+                    limit: 3,
+                    includeParticipants: false,
+                }
+                mockCommsApi.conversationMessages.getMessages.mockResolvedValueOnce(dated.slice(1))
+
+                const first = await loadConversation.execute(args, mockCommsApi)
+
+                expect(first.structuredContent.hasMore).toBe(true)
+                expect(first.structuredContent.cursor).toEqual(expect.any(String))
+
+                // The API bound is to the second; the next call asks up to the end of
+                // the oldest second returned and drops the message already seen there.
+                mockCommsApi.conversationMessages.getMessages.mockResolvedValueOnce(
+                    dated.slice(0, 3),
+                )
+
+                const second = await loadConversation.execute(
+                    { ...args, cursor: first.structuredContent.cursor },
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.conversationMessages.getMessages).toHaveBeenLastCalledWith(
+                    expect.objectContaining({ olderThan: new Date(103 * 1000) }),
+                )
+                expect(second.structuredContent.messages.map((m) => m.id)).toEqual([
+                    'message-0',
+                    'message-1',
+                ])
+                expect(second.structuredContent).not.toHaveProperty('hasMore')
+                expect(second.structuredContent).not.toHaveProperty('cursor')
+            })
+
             it('leaves out hasMore when every matching message fits', async () => {
                 const { structuredContent } = await load(messages(3))
 

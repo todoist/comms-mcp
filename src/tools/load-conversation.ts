@@ -4,6 +4,7 @@ import type { CommsTool } from '../comms-tool.js'
 import { normalizeAttachments } from '../utils/attachments.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
 import { contentFields } from '../utils/deleted.js'
+import { fetchOlderPage } from '../utils/older-page.js'
 import {
     LoadConversationOutputSchema,
     type OutputAttachment,
@@ -36,6 +37,12 @@ const ArgsSchema = {
         .optional()
         .default(30)
         .describe('Maximum number of messages to return.'),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'Cursor for older messages, from the previous call. Pass the same other arguments with it.',
+        ),
     includeParticipants: z
         .boolean()
         .optional()
@@ -44,7 +51,7 @@ const ArgsSchema = {
     pinnedOnly: z
         .boolean()
         .optional()
-        .describe('Return only the pinned messages. Date filters and limit are ignored.'),
+        .describe('Return only the pinned messages. Date filters, limit and cursor are ignored.'),
 }
 
 type LoadConversationStructured = {
@@ -70,6 +77,7 @@ type LoadConversationStructured = {
         reactions: OutputReaction[]
     }>
     hasMore?: true
+    cursor?: string
     totalMessages: number
     people: Array<{ id: number; name: string }>
 }
@@ -77,7 +85,7 @@ type LoadConversationStructured = {
 const loadConversation = {
     name: ToolNames.LOAD_CONVERSATION,
     description:
-        "Load a conversation (direct message) with its metadata and messages, including each message's emoji reactions. Returns the newest messages that match, oldest first; hasMore means older ones match too: raise limit or set olderThanDate. Link a message by appending `m/<messageId>` to conversationUrl.",
+        "Load a conversation (direct message) with its metadata and messages, including each message's emoji reactions. Returns the newest messages that match, oldest first; hasMore means older ones match too: pass cursor to get them. Link a message by appending `m/<messageId>` to conversationUrl.",
     parameters: ArgsSchema,
     outputSchema: LoadConversationOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -89,24 +97,32 @@ const loadConversation = {
             limit,
             includeParticipants,
             pinnedOnly,
+            cursor,
         } = args
 
         // Fetch conversation metadata and messages in parallel
-        // One more than the limit tells whether more messages match. The API returns the
-        // newest ones, oldest first, so the extra one is the oldest.
-        const [conversation, fetched] = await Promise.all([
+        const [conversation, page] = await Promise.all([
             client.conversations.getConversation(conversationId),
             pinnedOnly
                 ? client.conversationMessages.getPinnedMessages(conversationId)
-                : client.conversationMessages.getMessages({
-                      conversationId,
-                      newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
+                : fetchOlderPage({
+                      toolName: ToolNames.LOAD_CONVERSATION,
+                      limit,
+                      cursor,
                       olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
-                      limit: limit + 1,
+                      fetch: (bound) =>
+                          client.conversationMessages.getMessages({
+                              conversationId,
+                              newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
+                              ...bound,
+                          }),
                   }),
         ])
-        const hasMore = !pinnedOnly && fetched.length > limit
-        const messages = hasMore ? fetched.slice(fetched.length - limit) : fetched
+        const {
+            items: messages,
+            hasMore,
+            cursor: nextCursor,
+        } = Array.isArray(page) ? { items: page, hasMore: false, cursor: undefined } : page
 
         const reactionsByMessage = new Map(
             messages.map((m) => [m.id, normalizeReactions(m.reactions)]),
@@ -178,7 +194,7 @@ const loadConversation = {
                 pinnedBy: m.pinnedBy ?? undefined,
                 reactions: toOutputReactions(reactionsByMessage.get(m.id) ?? [], sessionUserId),
             })),
-            ...(hasMore && { hasMore: true }),
+            ...(hasMore && { hasMore: true, cursor: nextCursor }),
             totalMessages: conversation.messageCount ?? 0,
             people,
         }

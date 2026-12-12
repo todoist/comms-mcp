@@ -4,6 +4,7 @@ import type { CommsTool } from '../comms-tool.js'
 import { normalizeAttachments } from '../utils/attachments.js'
 import { resolveUsersWithLog } from '../utils/degrade.js'
 import { contentFields } from '../utils/deleted.js'
+import { fetchOlderPage } from '../utils/older-page.js'
 import {
     LoadThreadOutputSchema,
     type OutputAttachment,
@@ -36,6 +37,12 @@ const ArgsSchema = {
         .optional()
         .default(30)
         .describe('Maximum number of comments to return.'),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'Cursor for older comments, from the previous call. Pass the same other arguments with it.',
+        ),
     includeParticipants: z
         .boolean()
         .optional()
@@ -44,7 +51,7 @@ const ArgsSchema = {
     pinnedOnly: z
         .boolean()
         .optional()
-        .describe('Return only the pinned comments. Date filters and limit are ignored.'),
+        .describe('Return only the pinned comments. Date filters, limit and cursor are ignored.'),
 }
 
 type LoadThreadStructured = {
@@ -79,6 +86,7 @@ type LoadThreadStructured = {
         reactions: OutputReaction[]
     }>
     hasMore?: true
+    cursor?: string
     totalComments: number
     people: Array<{ id: number; name: string }>
 }
@@ -86,30 +94,44 @@ type LoadThreadStructured = {
 const loadThread = {
     name: ToolNames.LOAD_THREAD,
     description:
-        'Load a thread with its metadata and comments, including emoji reactions on the thread and each comment. Returns the newest comments that match, oldest first; hasMore means older ones match too: raise limit or set olderThanDate. Link a comment by appending `c/<commentId>` to threadUrl.',
+        'Load a thread with its metadata and comments, including emoji reactions on the thread and each comment. Returns the newest comments that match, oldest first; hasMore means older ones match too: pass cursor to get them. Link a comment by appending `c/<commentId>` to threadUrl.',
     parameters: ArgsSchema,
     outputSchema: LoadThreadOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
-        const { threadId, newerThanDate, olderThanDate, limit, includeParticipants, pinnedOnly } =
-            args
+        const {
+            threadId,
+            newerThanDate,
+            olderThanDate,
+            limit,
+            cursor,
+            includeParticipants,
+            pinnedOnly,
+        } = args
 
         // Fetch thread metadata and comments in parallel
-        // One more than the limit tells whether more comments match. The API returns the
-        // newest ones, oldest first, so the extra one is the oldest.
-        const [thread, fetched] = await Promise.all([
+        const [thread, page] = await Promise.all([
             client.threads.getThread(threadId),
             pinnedOnly
                 ? client.comments.getPinnedComments(threadId)
-                : client.comments.getComments({
-                      threadId,
-                      newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
+                : fetchOlderPage({
+                      toolName: ToolNames.LOAD_THREAD,
+                      limit,
+                      cursor,
                       olderThan: olderThanDate ? new Date(olderThanDate) : undefined,
-                      limit: limit + 1,
+                      fetch: (bound) =>
+                          client.comments.getComments({
+                              threadId,
+                              newerThan: newerThanDate ? new Date(newerThanDate) : undefined,
+                              ...bound,
+                          }),
                   }),
         ])
-        const hasMore = !pinnedOnly && fetched.length > limit
-        const comments = hasMore ? fetched.slice(fetched.length - limit) : fetched
+        const {
+            items: comments,
+            hasMore,
+            cursor: nextCursor,
+        } = Array.isArray(page) ? { items: page, hasMore: false, cursor: undefined } : page
 
         const threadReactions = normalizeReactions(thread.reactions)
         const reactionsByComment = new Map(
@@ -203,7 +225,7 @@ const loadThread = {
                 pinnedBy: c.pinnedBy ?? undefined,
                 reactions: toOutputReactions(reactionsByComment.get(c.id) ?? [], sessionUserId),
             })),
-            ...(hasMore && { hasMore: true }),
+            ...(hasMore && { hasMore: true, cursor: nextCursor }),
             totalComments: thread.commentCount,
             people,
         }
