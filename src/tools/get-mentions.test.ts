@@ -165,7 +165,7 @@ describe(`${GET_MENTIONS} tool`, () => {
         expect(result.structuredContent.results[0]).not.toHaveProperty('isClosed')
     })
 
-    it('asks the API for 50 results when no limit is given', async () => {
+    it('asks the API for 30 results when no limit is given', async () => {
         mockCommsApi.search.search.mockResolvedValue({
             items: [],
             hasMore: false,
@@ -176,7 +176,7 @@ describe(`${GET_MENTIONS} tool`, () => {
         await getMentions.execute(args, mockCommsApi)
 
         expect(mockCommsApi.search.search).toHaveBeenCalledWith(
-            expect.objectContaining({ limit: 50 }),
+            expect.objectContaining({ limit: 30 }),
         )
     })
 

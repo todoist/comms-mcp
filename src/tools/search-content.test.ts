@@ -148,7 +148,7 @@ describe(`${SEARCH_CONTENT} tool`, () => {
             expect(result.structuredContent.results[0]).not.toHaveProperty('isClosed')
         })
 
-        it('should ask the API for 50 results when no limit is given', async () => {
+        it('should ask the API for 30 results when no limit is given', async () => {
             mockCommsApi.search.search.mockResolvedValue({
                 items: [],
                 hasMore: false,
@@ -161,7 +161,7 @@ describe(`${SEARCH_CONTENT} tool`, () => {
             await searchContent.execute(args, mockCommsApi)
 
             expect(mockCommsApi.search.search).toHaveBeenCalledWith(
-                expect.objectContaining({ limit: 50 }),
+                expect.objectContaining({ limit: 30 }),
             )
         })
 
