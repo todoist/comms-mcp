@@ -55,7 +55,7 @@ type GetUsersStructured = Record<string, unknown> & {
     users: UserData[]
     hasMore?: true
     cursor?: string
-    total?: number
+    total: number
 }
 
 const DEFAULT_LIMIT = 30
@@ -133,9 +133,8 @@ const getUsers = {
         const structuredContent: GetUsersStructured = {
             type: 'get_users',
             users: page.items.map(toUserData),
-            ...(page.hasMore
-                ? { hasMore: true as const, cursor: page.cursor, total: page.total }
-                : {}),
+            ...(page.hasMore ? { hasMore: true as const, cursor: page.cursor } : {}),
+            total: page.total,
         }
 
         return { structuredContent }

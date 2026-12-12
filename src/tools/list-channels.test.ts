@@ -75,6 +75,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
                         channelUrl: 'https://comms.todoist.com/1/ch/channel-id-other/',
                     },
                 ],
+                total: 2,
             })
         })
 
@@ -90,6 +91,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
             expect(structuredContent).toEqual({
                 type: 'list_channels',
                 channels: [],
+                total: 0,
             })
         })
 
@@ -203,7 +205,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
             }
         })
 
-        it('should leave out hasMore and cursor on the last page', async () => {
+        it('should leave out hasMore and cursor on the last page, and still send the total', async () => {
             mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
 
             const result = await listChannels.execute(
@@ -213,7 +215,36 @@ describe(`${LIST_CHANNELS} tool`, () => {
 
             expect(result.structuredContent).not.toHaveProperty('hasMore')
             expect(result.structuredContent).not.toHaveProperty('cursor')
-            expect(result.structuredContent).not.toHaveProperty('total')
+            expect(result.structuredContent.total).toBe(3)
+        })
+
+        it('should suggest includeArchived when no active channel matches searchText', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
+
+            const result = await listChannels.execute(
+                { workspaceId: TEST_IDS.WORKSPACE_1, searchText: 'old project' },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent.channels).toEqual([])
+            expect(result.structuredContent.notes).toEqual([
+                'No active channel matches searchText. Set includeArchived to true to search archived channels too.',
+            ])
+        })
+
+        it('should leave out notes when archived channels were searched too', async () => {
+            mockCommsApi.channels.getChannels.mockResolvedValue(channels(3))
+
+            const result = await listChannels.execute(
+                {
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    searchText: 'old project',
+                    includeArchived: true,
+                },
+                mockCommsApi,
+            )
+
+            expect(result.structuredContent).not.toHaveProperty('notes')
         })
 
         it('should find channels by name or description before paging', async () => {

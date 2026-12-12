@@ -38,10 +38,14 @@ type ListChannelsStructured = Record<string, unknown> & {
     channels: ChannelListData[]
     hasMore?: true
     cursor?: string
-    total?: number
+    total: number
+    notes?: string[]
 }
 
 const DEFAULT_LIMIT = 30
+
+const NO_ACTIVE_MATCH_NOTE =
+    'No active channel matches searchText. Set includeArchived to true to search archived channels too.'
 
 async function fetchChannels(
     client: CommsApi,
@@ -83,8 +87,10 @@ const listChannels = {
         const structuredContent: ListChannelsStructured = {
             type: 'list_channels',
             channels: page.items.map(getChannelListData),
-            ...(page.hasMore
-                ? { hasMore: true as const, cursor: page.cursor, total: page.total }
+            ...(page.hasMore ? { hasMore: true as const, cursor: page.cursor } : {}),
+            total: page.total,
+            ...(searchText && !includeArchived && matched.length === 0
+                ? { notes: [NO_ACTIVE_MATCH_NOTE] }
                 : {}),
         }
         return { structuredContent }

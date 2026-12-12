@@ -109,6 +109,7 @@ describe(`${GET_USERS} tool`, () => {
                         timezone: 'America/New_York',
                     },
                 ],
+                total: 3,
             })
         })
 
@@ -463,7 +464,7 @@ describe(`${GET_USERS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent).toEqual({ type: 'get_users', users: [] })
+            expect(structuredContent).toEqual({ type: 'get_users', users: [], total: 0 })
         })
     })
 })
