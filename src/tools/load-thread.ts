@@ -19,6 +19,9 @@ import {
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
 
+// Applied here too: a caller of execute that skips the schema gets no default.
+const DEFAULT_LIMIT = 30
+
 const ArgsSchema = {
     threadId: z.string().describe('The thread ID to load.'),
     newerThanDate: z
@@ -35,7 +38,7 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(30)
+        .default(DEFAULT_LIMIT)
         .describe('Maximum number of comments to return.'),
     cursor: z
         .string()
@@ -103,11 +106,12 @@ const loadThread = {
             threadId,
             newerThanDate,
             olderThanDate,
-            limit,
+            limit: requestedLimit,
             cursor,
             includeParticipants,
             pinnedOnly,
         } = args
+        const limit = requestedLimit ?? DEFAULT_LIMIT
 
         // Fetch thread metadata and comments in parallel
         const [thread, page] = await Promise.all([

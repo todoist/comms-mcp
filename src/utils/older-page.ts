@@ -103,7 +103,12 @@ async function fetchOlderPage<T extends Posted>({
         // A full response whose dropped rows left no room for the one past the page
         // may hide older items: ask again with room for every row it dropped.
         const roomForAll = limit + 1 + dropped
-        if (fresh.length > limit || rows.length < requested || roomForAll <= requested) {
+        if (
+            dropped === 0 ||
+            fresh.length > limit ||
+            rows.length < requested ||
+            !(roomForAll > requested)
+        ) {
             return pageOf(fresh, limit, boundary)
         }
         requested = roomForAll

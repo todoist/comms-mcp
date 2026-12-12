@@ -266,6 +266,25 @@ describe(`${LOAD_THREAD} tool`, () => {
                 )
             }
 
+            it('defaults the limit when execute is called without the schema', async () => {
+                mockCommsApi.threads.getThread.mockResolvedValue(createMockThread())
+                mockCommsApi.comments.getComments.mockResolvedValue([])
+                mockCommsApi.channels.getChannel.mockResolvedValue(makeChannel())
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+                // npm run tool and library callers pass arguments without the schema's default.
+                await loadThread.execute(
+                    { threadId: TEST_IDS.THREAD_1, includeParticipants: false } as Parameters<
+                        typeof loadThread.execute
+                    >[0],
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.comments.getComments).toHaveBeenCalledWith(
+                    expect.objectContaining({ limit: 31 }),
+                )
+            })
+
             it('asks the API for one comment more than the limit', async () => {
                 await load([])
 

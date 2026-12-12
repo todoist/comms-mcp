@@ -255,6 +255,27 @@ describe(`${LOAD_CONVERSATION} tool`, () => {
                 )
             }
 
+            it('defaults the limit when execute is called without the schema', async () => {
+                mockCommsApi.conversations.getConversation.mockResolvedValue(
+                    createMockConversation(),
+                )
+                mockCommsApi.conversationMessages.getMessages.mockResolvedValue([])
+                mockCommsApi.workspaceUsers.getUsersByIds.mockImplementation(usersByIds([]))
+
+                // npm run tool and library callers pass arguments without the schema's default.
+                await loadConversation.execute(
+                    {
+                        conversationId: TEST_IDS.CONVERSATION_1,
+                        includeParticipants: false,
+                    } as Parameters<typeof loadConversation.execute>[0],
+                    mockCommsApi,
+                )
+
+                expect(mockCommsApi.conversationMessages.getMessages).toHaveBeenCalledWith(
+                    expect.objectContaining({ limit: 31 }),
+                )
+            })
+
             it('asks the API for one message more than the limit', async () => {
                 await load([])
 

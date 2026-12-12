@@ -19,6 +19,9 @@ import {
 } from '../utils/reactions.js'
 import { ToolNames } from '../utils/tool-names.js'
 
+// Applied here too: a caller of execute that skips the schema gets no default.
+const DEFAULT_LIMIT = 30
+
 const ArgsSchema = {
     conversationId: z.string().describe('The conversation ID to load.'),
     newerThanDate: z
@@ -35,7 +38,7 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(30)
+        .default(DEFAULT_LIMIT)
         .describe('Maximum number of messages to return.'),
     cursor: z
         .string()
@@ -94,11 +97,12 @@ const loadConversation = {
             conversationId,
             newerThanDate,
             olderThanDate,
-            limit,
+            limit: requestedLimit,
             includeParticipants,
             pinnedOnly,
             cursor,
         } = args
+        const limit = requestedLimit ?? DEFAULT_LIMIT
 
         // Fetch conversation metadata and messages in parallel
         const [conversation, page] = await Promise.all([
