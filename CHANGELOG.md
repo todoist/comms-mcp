@@ -1,3 +1,24 @@
+## [16.0.0](https://github.com/todoist/comms-mcp/compare/v15.2.2...v16.0.0) (2026-12-12)
+
+### ⚠ BREAKING CHANGES
+
+* page fetch-inbox with a cursor, and filter unread threads in the API (#143)
+* page get-users and list-channels, and find channels by name (#142)
+* trim tool results to the fields that carry information (#141)
+* return tool results as structured data only (#140)
+* **fetch-inbox:** stop repeating unread threads as raw API objects (#139)
+
+### Features
+
+* page fetch-inbox with a cursor, and filter unread threads in the API ([#143](https://github.com/todoist/comms-mcp/issues/143)) ([fd73877](https://github.com/todoist/comms-mcp/commit/fd7387754b545014f7138d010ea663e924d33442))
+* page get-users and list-channels, and find channels by name ([#142](https://github.com/todoist/comms-mcp/issues/142)) ([84d9f74](https://github.com/todoist/comms-mcp/commit/84d9f7471d9bec4bd040f928229f6a97f5e6c09c))
+* return tool results as structured data only ([#140](https://github.com/todoist/comms-mcp/issues/140)) ([c00072c](https://github.com/todoist/comms-mcp/commit/c00072c60247d6f90ba4ab6b83c2b05035b7822f))
+* trim tool results to the fields that carry information ([#141](https://github.com/todoist/comms-mcp/issues/141)) ([19613af](https://github.com/todoist/comms-mcp/commit/19613af107dda052bd5e2de4bc32c8a7157a8a44)), closes [todoist/Issues#21888](https://github.com/todoist/Issues/issues/21888)
+
+### Bug Fixes
+
+* **fetch-inbox:** stop repeating unread threads as raw API objects ([#139](https://github.com/todoist/comms-mcp/issues/139)) ([50cf311](https://github.com/todoist/comms-mcp/commit/50cf3118a07e4643925c699ab174acd1d03de011))
+
 ## [15.2.2](https://github.com/todoist/comms-mcp/compare/v15.2.1...v15.2.2) (2026-12-11)
 
 ### Bug Fixes
