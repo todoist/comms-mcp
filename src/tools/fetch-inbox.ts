@@ -4,8 +4,12 @@ import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
 import { limitedAll } from '../utils/concurrency.js'
 import { degradeAllWithLog, resolveUsersWithLog } from '../utils/degrade.js'
+import { decodeOpaqueCursor, encodeOpaqueCursor } from '../utils/opaque-cursor.js'
 import { FetchInboxOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
+
+// Applied here too: a caller of execute that skips the schema gets no default.
+const DEFAULT_LIMIT = 30
 
 const ArgsSchema = {
     workspaceId: z.number().describe('The workspace ID to fetch inbox for.'),
@@ -23,9 +27,15 @@ const ArgsSchema = {
         .min(1)
         .max(100)
         .optional()
-        .default(30)
-        .describe('Maximum number of items to return.'),
+        .default(DEFAULT_LIMIT)
+        .describe('Maximum number of threads to return.'),
     onlyUnread: z.boolean().optional().default(false).describe('Only return unread items.'),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'Cursor for the next page, from the previous call. Pass the same other arguments with it.',
+        ),
     archiveFilter: z
         .enum(ARCHIVE_FILTER_VALUES)
         .optional()
@@ -61,6 +71,45 @@ type FetchInboxStructured = {
         directMention?: true
         conversationUrl: string
     }>
+    hasMore?: true
+    cursor?: string
+}
+
+// The inbox has no cursor of its own: the next page is the threads last updated
+// at or before the oldest one seen. That bound is inclusive and in whole seconds,
+// so the cursor also carries every thread already returned in that second.
+const InboxCursorPayload = {
+    olderThan: z.number().int(),
+    excludeThreadIds: z.array(z.string()),
+}
+type InboxCursor = { olderThan: number; excludeThreadIds: string[] }
+
+// The most thread IDs the inbox API will leave out in one call.
+const MAX_EXCLUDED_THREADS = 500
+
+function toSeconds(date: Date): number {
+    return Math.floor(date.getTime() / 1000)
+}
+
+// Points past the last thread of this page, keeping the threads of earlier
+// pages that share its second.
+function nextCursor(
+    page: Array<{ id: string; lastUpdated: Date }>,
+    filters: Record<string, unknown>,
+    previous?: InboxCursor,
+) {
+    const last = page[page.length - 1]
+    if (!last) return undefined
+    const olderThan = toSeconds(last.lastUpdated)
+    const earlier = previous?.olderThan === olderThan ? previous.excludeThreadIds : []
+    const sameSecond = page.filter((t) => toSeconds(t.lastUpdated) === olderThan).map((t) => t.id)
+    const excludeThreadIds = [...earlier, ...sameSecond]
+    if (excludeThreadIds.length > MAX_EXCLUDED_THREADS) {
+        throw new Error(
+            'Too many inbox threads share one last-updated second to page past. Call again without cursor and with an earlier untilDate.',
+        )
+    }
+    return encodeOpaqueCursor(ToolNames.FETCH_INBOX, filters, { olderThan, excludeThreadIds })
 }
 
 // Names the conversation by its participants, falling back to the ID when none
@@ -128,38 +177,52 @@ async function loadConversationDetails(
 const fetchInbox = {
     name: ToolNames.FETCH_INBOX,
     description:
-        'Fetch inbox view: threads, which of them are unread, unread conversations, and which unread items mention the user directly. Provides a complete picture of the inbox state. Use archiveFilter "all" to include threads marked as done alongside active threads.',
+        'Fetch inbox view: threads, most recently updated first, which of them are unread, unread conversations, and which unread items mention the user directly. Threads are paged with limit and cursor: follow hasMore. Unread conversations come with the first page only. Use archiveFilter "all" to include threads marked as done alongside active threads.',
     parameters: ArgsSchema,
     outputSchema: FetchInboxOutputSchema.shape,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
-        const { workspaceId, sinceDate, untilDate, limit, onlyUnread } = args
+        const { workspaceId, sinceDate, untilDate, onlyUnread } = args
+        const limit = args.limit ?? DEFAULT_LIMIT
         const archiveFilter = args.archiveFilter ?? 'active'
+        const filters = { workspaceId, sinceDate, untilDate, onlyUnread, archiveFilter }
+        const cursor = args.cursor
+            ? decodeOpaqueCursor(args.cursor, {
+                  tool: ToolNames.FETCH_INBOX,
+                  filters,
+                  payload: InboxCursorPayload,
+              })
+            : undefined
 
         const [inboxThreads, unreadThreadsData, unreadConversationsData] = await Promise.all([
             client.inbox.getInbox({
                 workspaceId,
                 newerThan: sinceDate ? new Date(sinceDate) : undefined,
-                olderThan: untilDate ? new Date(untilDate) : undefined,
-                limit,
+                olderThan: cursor
+                    ? new Date(cursor.olderThan * 1000)
+                    : untilDate
+                      ? new Date(untilDate)
+                      : undefined,
+                excludeThreadIds: cursor?.excludeThreadIds,
+                // One more than asked for tells whether another page follows.
+                limit: limit + 1,
                 archiveFilter,
+                onlyUnread: onlyUnread || undefined,
             }),
             client.threads.getUnread(workspaceId),
-            client.conversations.getUnread(workspaceId),
+            // Unread conversations aren't paged: they come with the first page only.
+            cursor ? { data: [] } : client.conversations.getUnread(workspaceId),
         ])
 
-        // Filter by unread if requested
+        const hasMore = inboxThreads.length > limit
+        const pageThreads = inboxThreads.slice(0, limit)
         const unreadThreadById = new Map(unreadThreadsData.data.map((ut) => [ut.threadId, ut]))
-        let threads = inboxThreads.map((thread) => ({
+        const threads = pageThreads.map((thread) => ({
             ...thread,
             isUnread: unreadThreadById.has(thread.id),
             directMention: unreadThreadById.get(thread.id)?.directMention === true,
             isArchived: thread.isArchived,
         }))
-
-        if (onlyUnread) {
-            threads = threads.filter((t) => t.isUnread)
-        }
 
         // Load unread conversations if any exist
         const unreadConversations = unreadConversationsData.data
@@ -234,6 +297,9 @@ const fetchInbox = {
                         }),
                 }
             }),
+            ...(hasMore
+                ? { hasMore: true as const, cursor: nextCursor(pageThreads, filters, cursor) }
+                : {}),
         }
 
         return { structuredContent }

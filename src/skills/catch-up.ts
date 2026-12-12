@@ -14,7 +14,7 @@ description: Catch the user up on Comms by gathering unread threads, direct mess
 
 1. **user-info** for the user's ID, to tell their own comments apart from everyone else's, and their timezone, to work out dates.
 2. **get-workspaces** for the workspaces they belong to. Cover every one unless the user names one: each tool below works on one workspace.
-3. **fetch-inbox** with onlyUnread true for each workspace. It returns the unread threads, with their channels, and the unread conversations (direct messages and group chats), with who is in them. Pass limit 100: the default is 30, and there is no cursor or sign that more are waiting. If a call comes back with 100, work through the inbox in date ranges with sinceDate and untilDate.
+3. **fetch-inbox** with onlyUnread true for each workspace. It returns the unread threads, with their channels, and the unread conversations (direct messages and group chats), with who is in them. Pass limit 100, and follow hasMore with the cursor until it stops: unread conversations come with the first page only.
 4. **get-mentions** for each workspace, with dateFrom the UTC day in which the period the user asked about starts, or 7 days ago when they did not say. Drop mentions from before the period. A mention is the likeliest sign that someone is waiting on the user.
 
 Once you have the workspace IDs, the fetch-inbox and get-mentions calls do not depend on each other: make them together rather than one at a time.
