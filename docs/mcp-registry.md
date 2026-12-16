@@ -8,7 +8,7 @@ Edit the metadata in `server.json`. Its title, website and icon match what the s
 
 ## Publish by hand
 
-Use **Actions → Publish to MCP Registry → Run workflow** from `main` with a release tag, such as `v16.0.0`, for the first publication or to recover from a failed or skipped registry job.
+Use **Actions → Publish to MCP Registry → Run workflow** from `main` with the release's tag, such as `v16.1.0`, to recover from a failed or skipped registry job. The listing is read at the tag, so only tags made after `server.json` was added can be published: the first publication comes with the first release after it.
 
 If **Release** also failed, avoid **Re-run failed jobs**. GitHub reruns **Release** at the original push commit, finds no new tag and skips the registry job.
 
