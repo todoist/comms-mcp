@@ -1,3 +1,9 @@
+## [16.1.0](https://github.com/todoist/comms-mcp/compare/v16.0.0...v16.1.0) (2026-12-16)
+
+### Features
+
+* let create-channel and update-channel set a channel's colour and icon ([#156](https://github.com/todoist/comms-mcp/issues/156)) ([0295ac5](https://github.com/todoist/comms-mcp/commit/0295ac5bc0e4e999fcf3ef98fe574c9cb81dd1da))
+
 ## [16.0.0](https://github.com/todoist/comms-mcp/compare/v15.2.2...v16.0.0) (2026-12-12)
 
 ### ⚠ BREAKING CHANGES
