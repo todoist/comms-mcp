@@ -13,8 +13,12 @@ type ChannelMutationData = ChannelOutputFields & {
 }
 
 // The app shows a colour outside its palette as grey (0), so report it as one.
-function getChannelColor(color: number): number {
-    return ChannelColorSchema.safeParse(color).success ? color : 0
+function getChannelColor(channelId: string, color: number): number {
+    if (ChannelColorSchema.safeParse(color).success) {
+        return color
+    }
+    console.error('Channel colour outside the palette, reported as grey (0)', { channelId, color })
+    return 0
 }
 
 // The fields every channel shape shares.
@@ -24,7 +28,7 @@ function getChannelCommonFields(channel: Channel) {
         ...(channel.description != null ? { description: channel.description } : {}),
         public: channel.public,
         channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
-        ...(channel.color != null ? { color: getChannelColor(channel.color) } : {}),
+        ...(channel.color != null ? { color: getChannelColor(channel.id, channel.color) } : {}),
         ...(channel.iconName != null ? { iconName: channel.iconName } : {}),
     }
 }

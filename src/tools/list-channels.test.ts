@@ -319,9 +319,9 @@ describe(`${LIST_CHANNELS} tool`, () => {
             expect(structuredContent.channels[0]).not.toHaveProperty('archived')
         })
 
-        it('should include color and iconName when present', async () => {
+        it('should include color and iconName when present, grey (0) included', async () => {
             mockCommsApi.channels.getChannels.mockResolvedValue([
-                createMockChannel({ color: 5, iconName: 'heart' }),
+                createMockChannel({ color: 0, iconName: 'heart' }),
             ])
 
             const result = await listChannels.execute(
@@ -330,7 +330,7 @@ describe(`${LIST_CHANNELS} tool`, () => {
             )
 
             const structuredContent = extractStructuredContent(result)
-            expect(structuredContent.channels[0]).toHaveProperty('color', 5)
+            expect(structuredContent.channels[0]).toHaveProperty('color', 0)
             expect(structuredContent.channels[0]).toHaveProperty('iconName', 'heart')
         })
 
@@ -347,7 +347,8 @@ describe(`${LIST_CHANNELS} tool`, () => {
             expect(structuredContent.channels[0]).not.toHaveProperty('iconName')
         })
 
-        it('should report a colour outside the palette as grey, as the app shows it', async () => {
+        it('should report a colour outside the palette as grey, as the app shows it, and log it', async () => {
+            const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
             mockCommsApi.channels.getChannels.mockResolvedValue([createMockChannel({ color: 14 })])
 
             const result = await listChannels.execute(
@@ -357,6 +358,11 @@ describe(`${LIST_CHANNELS} tool`, () => {
 
             const structuredContent = extractStructuredContent(result)
             expect(structuredContent.channels[0]).toHaveProperty('color', 0)
+            expect(consoleErrorSpy).toHaveBeenCalledWith(
+                'Channel colour outside the palette, reported as grey (0)',
+                { channelId: TEST_IDS.CHANNEL_1, color: 14 },
+            )
+            consoleErrorSpy.mockRestore()
         })
     })
 
