@@ -1,0 +1,25 @@
+{
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "net.todoist/comms",
+    "title": "Todoist Comms",
+    "description": "Official Comms MCP server. Triage your inbox, threads and messages. Hosted, no API key needed.",
+    "version": "0.0.0-development",
+    "repository": {
+        "url": "https://github.com/todoist/comms-mcp",
+        "source": "github"
+    },
+    "websiteUrl": "https://github.com/todoist/comms-mcp",
+    "icons": [
+        {
+            "src": "https://raw.githubusercontent.com/todoist/comms-mcp/main/assets/icon.png",
+            "mimeType": "image/png",
+            "sizes": ["512x512"]
+        }
+    ],
+    "remotes": [
+        {
+            "type": "streamable-http",
+            "url": "https://ai.todoist.net/mcp/comms"
+        }
+    ]
+}

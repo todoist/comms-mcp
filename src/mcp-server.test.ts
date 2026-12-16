@@ -83,6 +83,22 @@ describe('getMcpServer', () => {
         // A PNG's IHDR chunk holds its width and height at bytes 16 and 20.
         expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512])
     })
+
+    // The MCP Registry listing is a second copy of how the server presents itself, published by
+    // the release workflow, so it must not drift from what clients see.
+    it('is listed in the MCP Registry as it presents itself to clients', async () => {
+        const listing = JSON.parse(readFileSync(new URL('../server.json', import.meta.url), 'utf8'))
+        const { title, websiteUrl, icons } = (await getServerVersion()) ?? {}
+
+        expect(listing).toMatchObject({
+            name: 'net.todoist/comms',
+            title,
+            websiteUrl,
+            icons,
+            repository: { url: 'https://github.com/todoist/comms-mcp', source: 'github' },
+            remotes: [{ type: 'streamable-http', url: 'https://ai.todoist.net/mcp/comms' }],
+        })
+    })
 })
 
 /** A 2026-07-28 request, with the envelope these clients send on every request. */

@@ -1,0 +1,33 @@
+name: Publish to MCP Registry
+
+on:
+    workflow_call:
+        inputs:
+            tag:
+                description: Release tag to publish
+                required: true
+                type: string
+        secrets:
+            MCP_PRIVATE_KEY:
+                required: true
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: Release tag to publish, such as v16.0.0
+                required: true
+                type: string
+
+permissions:
+    contents: read
+
+jobs:
+    publish:
+        name: Publish
+        uses: todoist/mcp-core/.github/workflows/publish-mcp-registry.yml@fef448b817b1a33cf277eb31998bb65382e3ccf0 # v2.2.0
+        with:
+            name: net.todoist/comms
+            tag: ${{ inputs.tag }}
+        # Only the registry key leaves this repository. GitHub resolves it from the mcp-registry
+        # environment, which the shared workflow's job sets.
+        secrets:
+            MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
