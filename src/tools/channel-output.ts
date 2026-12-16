@@ -1,13 +1,7 @@
 import type { Channel } from '@todoist/comms-sdk'
-import { z } from 'zod'
+import { ChannelColorSchema } from '../utils/channel-appearance.js'
 import type { ChannelOutputFields, ListChannelsOutput } from '../utils/output-schemas.js'
 import { getChannelUrl } from '../utils/url-helpers.js'
-
-/** Channel color: an index into the app's palette, as list-channels returns it. */
-const ChannelColorSchema = z.number().int().min(0)
-
-/** Channel icon: an index into the app's icon set, as list-channels returns it. */
-const ChannelIconSchema = z.number().int().min(0)
 
 type ChannelListData = ListChannelsOutput['channels'][number]
 
@@ -18,6 +12,11 @@ type ChannelMutationData = ChannelOutputFields & {
     userIds?: number[]
 }
 
+// The app shows a colour outside its palette as grey (0), so report it as one.
+function getChannelColor(color: number): number {
+    return ChannelColorSchema.safeParse(color).success ? color : 0
+}
+
 // The fields every channel shape shares.
 function getChannelCommonFields(channel: Channel) {
     return {
@@ -25,8 +24,8 @@ function getChannelCommonFields(channel: Channel) {
         ...(channel.description != null ? { description: channel.description } : {}),
         public: channel.public,
         channelUrl: channel.url ?? getChannelUrl(channel.workspaceId, channel.id),
-        ...(channel.color != null ? { color: channel.color } : {}),
-        ...(channel.icon != null ? { icon: channel.icon } : {}),
+        ...(channel.color != null ? { color: getChannelColor(channel.color) } : {}),
+        ...(channel.iconName != null ? { iconName: channel.iconName } : {}),
     }
 }
 
@@ -59,11 +58,4 @@ function getChannelListData(channel: Channel): ChannelListData {
     }
 }
 
-export {
-    ChannelColorSchema,
-    ChannelIconSchema,
-    getChannelListData,
-    getChannelMutationData,
-    getChannelOutputFields,
-    type ChannelListData,
-}
+export { getChannelListData, getChannelMutationData, getChannelOutputFields, type ChannelListData }

@@ -1,8 +1,13 @@
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
+import {
+    CHANNEL_COLOR_LIST,
+    ChannelColorSchema,
+    ChannelIconNameSchema,
+} from '../utils/channel-appearance.js'
 import { type CreateChannelOutput, CreateChannelOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { ChannelColorSchema, ChannelIconSchema, getChannelMutationData } from './channel-output.js'
+import { getChannelMutationData } from './channel-output.js'
 
 const ArgsSchema = {
     workspaceId: z.number().describe('The workspace ID where the channel should be created.'),
@@ -17,22 +22,22 @@ const ArgsSchema = {
         .optional()
         .describe('Optional numeric user IDs to add to the channel when it is created.'),
     color: ChannelColorSchema.optional().describe(
-        'Optional color index, as list-channels returns it.',
+        `Optional channel colour, by index: ${CHANNEL_COLOR_LIST}.`,
     ),
-    icon: ChannelIconSchema.optional().describe(
-        'Optional icon index, as list-channels returns it.',
+    iconName: ChannelIconNameSchema.optional().describe(
+        'Optional channel icon. Leave it out for the default # icon.',
     ),
 }
 
 const createChannel = {
     name: ToolNames.CREATE_CHANNEL,
     description:
-        'Create a channel in a workspace. Requires a workspace ID and channel name. Optionally set description, visibility, color, icon, and initial user IDs.',
+        'Create a channel in a workspace. Requires a workspace ID and channel name. Optionally set description, visibility, colour, icon, and initial user IDs.',
     parameters: ArgsSchema,
     outputSchema: CreateChannelOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async execute(args, client) {
-        const { workspaceId, name, description, public: isPublic, userIds, color, icon } = args
+        const { workspaceId, name, description, public: isPublic, userIds, color, iconName } = args
 
         const channel = await client.channels.createChannel({
             workspaceId,
@@ -41,7 +46,7 @@ const createChannel = {
             ...(isPublic !== undefined ? { public: isPublic } : {}),
             ...(userIds !== undefined ? { userIds } : {}),
             ...(color !== undefined ? { color } : {}),
-            ...(icon !== undefined ? { icon } : {}),
+            ...(iconName !== undefined ? { iconName } : {}),
         })
 
         const structuredContent: CreateChannelOutput = {

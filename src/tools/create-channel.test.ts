@@ -64,13 +64,13 @@ describe(`${CREATE_CHANNEL} tool`, () => {
         })
     })
 
-    it('should pass color and icon through and return them', async () => {
+    it('should pass color and iconName through and return them', async () => {
         mockCommsApi.channels.createChannel.mockResolvedValue(
-            createMockChannel({ name: 'Design', color: 9, icon: 3 }),
+            createMockChannel({ name: 'Design', color: 9, iconName: 'paintbrush' }),
         )
 
         const result = await createChannel.execute(
-            { workspaceId: TEST_IDS.WORKSPACE_1, name: 'Design', color: 9, icon: 3 },
+            { workspaceId: TEST_IDS.WORKSPACE_1, name: 'Design', color: 9, iconName: 'paintbrush' },
             mockCommsApi,
         )
 
@@ -78,11 +78,11 @@ describe(`${CREATE_CHANNEL} tool`, () => {
             workspaceId: TEST_IDS.WORKSPACE_1,
             name: 'Design',
             color: 9,
-            icon: 3,
+            iconName: 'paintbrush',
         })
         const structuredContent = extractStructuredContent(result)
         expect(structuredContent).toHaveProperty('color', 9)
-        expect(structuredContent).toHaveProperty('icon', 3)
+        expect(structuredContent).toHaveProperty('iconName', 'paintbrush')
     })
 
     it('should create a channel with only required fields', async () => {

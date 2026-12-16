@@ -16,6 +16,7 @@ import {
     WorkspaceUserSchema,
 } from '@todoist/comms-sdk'
 import { z } from 'zod'
+import { ChannelColorSchema } from './channel-appearance.js'
 import { MarkReadItemTypeSchema } from './target-types.js'
 
 // Re-export SDK schemas for direct use
@@ -414,8 +415,8 @@ export const ChannelOutputFieldsSchema = z.object({
     archived: z.boolean(),
     created: z.string(),
     channelUrl: z.string(),
-    color: z.number().optional(),
-    icon: z.number().optional(),
+    color: ChannelColorSchema.optional(),
+    iconName: z.string().optional(),
 })
 
 export const CreateChannelOutputSchema = ChannelOutputFieldsSchema.extend({
@@ -752,8 +753,8 @@ export const ListChannelsOutputSchema = z.object({
             archived: z.literal(true).optional(),
             channelUrl: z.string(),
             creatorId: z.number(),
-            color: z.number().optional(),
-            icon: z.number().optional(),
+            color: ChannelColorSchema.optional(),
+            iconName: z.string().optional(),
         }),
     ),
     hasMore: z.literal(true).optional(),

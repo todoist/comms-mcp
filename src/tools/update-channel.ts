@@ -1,17 +1,13 @@
 import { z } from 'zod'
 import type { CommsTool } from '../comms-tool.js'
+import {
+    CHANNEL_COLOR_LIST,
+    ChannelColorSchema,
+    ChannelIconNameSchema,
+} from '../utils/channel-appearance.js'
 import { type UpdateChannelOutput, UpdateChannelOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { ChannelColorSchema, ChannelIconSchema, getChannelMutationData } from './channel-output.js'
-
-type PartialUpdateChannelArgs = {
-    id: string
-    name?: string
-    description?: string | null
-    public?: boolean
-    color?: number
-    icon?: number
-}
+import { getChannelMutationData } from './channel-output.js'
 
 const ArgsSchema = {
     channelId: z.string().describe('The channel ID to update.'),
@@ -23,48 +19,30 @@ const ArgsSchema = {
         .describe('Optional new channel description. Pass null to clear the description.'),
     public: z.boolean().optional().describe('Optional visibility update for the channel.'),
     color: ChannelColorSchema.optional().describe(
-        'Optional color index, as list-channels returns it.',
+        `Optional new channel colour, by index: ${CHANNEL_COLOR_LIST}.`,
     ),
-    icon: ChannelIconSchema.optional().describe(
-        'Optional icon index, as list-channels returns it.',
-    ),
+    iconName: ChannelIconNameSchema.nullable()
+        .optional()
+        .describe('Optional new channel icon. Pass null to reset it to the default # icon.'),
 }
 
 const updateChannel = {
     name: ToolNames.UPDATE_CHANNEL,
     description:
-        'Update a workspace channel. Pass channelId and at least one of name, description, public, color, or icon. Pass description: null to clear the description.',
+        'Update a workspace channel. Pass channelId and at least one of name, description, public, color, or iconName. Pass description: null to clear the description.',
     parameters: ArgsSchema,
     outputSchema: UpdateChannelOutputSchema.shape,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     async execute(args, client) {
-        const { channelId, name, description, public: isPublic, color, icon } = args
+        const { channelId, ...fields } = args
 
-        if (
-            name === undefined &&
-            description === undefined &&
-            isPublic === undefined &&
-            color === undefined &&
-            icon === undefined
-        ) {
+        if (Object.values(fields).every((value) => value === undefined)) {
             throw new Error(
-                'At least one of `name`, `description`, `public`, `color`, or `icon` must be provided.',
+                'At least one of `name`, `description`, `public`, `color`, or `iconName` must be provided.',
             )
         }
 
-        const updateArgs: PartialUpdateChannelArgs = {
-            id: channelId,
-            ...(name !== undefined ? { name } : {}),
-            ...(description !== undefined ? { description } : {}),
-            ...(isPublic !== undefined ? { public: isPublic } : {}),
-            ...(color !== undefined ? { color } : {}),
-            ...(icon !== undefined ? { icon } : {}),
-        }
-
-        // The endpoint supports partial updates, but the SDK type currently requires `name`.
-        const channel = await client.channels.updateChannel(
-            updateArgs as Parameters<typeof client.channels.updateChannel>[0],
-        )
+        const channel = await client.channels.updateChannel({ id: channelId, ...fields })
 
         const structuredContent: UpdateChannelOutput = {
             type: 'update_channel_result',
